@@ -1,0 +1,5 @@
+# Exp 5 - TVR ablation on the mixed profile.
+name: exp5_ablation
+policies: [TVR, TVR-noTriage, TVR-noVerify, TVR-noFailFast, TVR+Idem]
+fault_profile: mixed_realistic
+seeds: [42, 1024]

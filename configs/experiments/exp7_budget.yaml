@@ -1,0 +1,6 @@
+# Exp 7 (extension) - budget sensitivity / cost-success Pareto front.
+name: exp7_budget
+policies: [B1, B2, B3, TVR]
+fault_profile: mixed_realistic
+budgets: [[5, 6], [8, 10], [12, 15]]
+seeds: [42]

@@ -1,0 +1,10 @@
+# Exp 4 (extension) - fault intensity sweep over probability p and burst length k.
+name: exp4_intensity
+policies: [B1, B2, B3, TVR]
+fault_profiles:
+  - {name: mixed_realistic, p: 0.15, k: 1}
+  - {name: mixed_realistic, p: 0.30, k: 1}
+  - {name: mixed_realistic, p: 0.50, k: 1}
+  - {name: mixed_realistic, p: 0.30, k: 2}
+  - {name: mixed_realistic, p: 0.30, k: 3}
+seeds: [42]

@@ -1,0 +1,5 @@
+# Exp 2 - main comparison: 60 tasks x 5 policies x 3 seeds = 900 runs.
+name: exp2_main
+policies: [B0, B1, B2, B3, TVR]
+fault_profile: mixed_realistic
+seeds: [42, 1024, 2026]

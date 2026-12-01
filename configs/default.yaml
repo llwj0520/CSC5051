@@ -1,0 +1,8 @@
+# Defaults merged under every configs/experiments/*.yaml (experiment file wins).
+benchmark: benchmarks/ent_recover_bench_60.jsonl
+results_dir: results
+llm_mode: openai          # openai = real API via .env (LM_*); oracle_mock = offline pipeline check, 0 cost
+max_concurrency: 4
+seeds: [42]
+budget: {llm: 8, tool: 10}   # B_llm, B_tool (PROJECT_PLAN §8.1)
+model: {}                    # optional LLMSettings overrides, e.g. {temperature: 0.0}

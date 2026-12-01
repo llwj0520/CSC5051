@@ -1,0 +1,9 @@
+# Exp 6 - money safety: first write of every legal write task hits a state-uncertain fault.
+name: exp6_side_effects
+policies: [B0, B1, B2, B3, TVR]
+only_write_tasks: true
+tiers: [3, 4, 5]
+fault_profiles:
+  - {name: write_side_effects, fault: POST_EXEC_TIMEOUT}
+  - {name: write_side_effects, fault: PARTIAL_EXECUTION}
+seeds: [42]

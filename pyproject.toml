@@ -1,0 +1,20 @@
+[project]
+name = "safeops-agent"
+version = "0.1.0"
+description = "Triage-and-Verify Recovery (TVR): a minimal, framework-free, fault-tolerant tool-using agent and its evaluation harness."
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.50.0",
+    "pydantic>=2.9.0",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+analysis = ["pandas", "numpy", "scipy", "matplotlib", "seaborn"]
+web = ["fastapi", "uvicorn", "sse-starlette"]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,4 @@
+# Exp 1 - fault-free baseline: TVR must add zero overhead when nothing fails.
+name: exp1_clean
+policies: [B0, B1, B2, B3, TVR]
+fault_profile: none

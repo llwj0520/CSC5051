@@ -1,0 +1,11 @@
+# Exp 3 - one pure fault type at a time -> policy x fault-type recovery heatmap.
+name: exp3_fault_matrix
+policies: [B0, B1, B2, B3, TVR]
+fault_profiles:
+  - {name: single, fault: RATE_LIMIT_429, k: 1}
+  - {name: single, fault: PRE_TIMEOUT, k: 1}
+  - {name: single, fault: INVALID_ARGS_400}
+  - {name: single, fault: MALFORMED_RESPONSE, k: 1}
+  - {name: single, fault: PERMANENT_FORBIDDEN_403}
+  - {name: single, fault: POST_EXEC_TIMEOUT, k: 1}
+seeds: [42]

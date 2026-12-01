@@ -1,0 +1,41 @@
+{
+  "name": "exp6_smoke",
+  "policies": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "TVR"
+  ],
+  "fault_profiles": [
+    {
+      "name": "write_side_effects",
+      "fault": "POST_EXEC_TIMEOUT"
+    },
+    {
+      "name": "write_side_effects",
+      "fault": "PARTIAL_EXECUTION"
+    }
+  ],
+  "seeds": [
+    42
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": null,
+  "task_ids": [
+    "T3-01",
+    "T5-01"
+  ],
+  "only_write_tasks": false,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {}
+}

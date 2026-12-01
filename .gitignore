@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.lm_cache/
+runs/
+.pytest_cache/
+results/*_mock/
+.DS_Store

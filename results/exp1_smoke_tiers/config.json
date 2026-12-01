@@ -1,0 +1,40 @@
+{
+  "name": "exp1_smoke_tiers",
+  "policies": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "TVR"
+  ],
+  "fault_profiles": [
+    "none"
+  ],
+  "seeds": [
+    42
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": null,
+  "task_ids": [
+    "T2-01",
+    "T2-07",
+    "T3-01",
+    "T3-07",
+    "T4-01",
+    "T4-07",
+    "T5-01",
+    "T5-07"
+  ],
+  "only_write_tasks": false,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {}
+}

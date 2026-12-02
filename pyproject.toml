@@ -12,7 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 analysis = ["pandas", "numpy", "scipy", "matplotlib", "seaborn"]
-web = ["fastapi", "uvicorn", "sse-starlette"]
+web = ["fastapi", "uvicorn"]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]

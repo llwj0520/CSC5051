@@ -59,11 +59,11 @@ class ToolExecutor:
 
         try:
             if parse_error is not None:
-                raise InvalidArgsError(f"HTTP 400: tool arguments are not valid JSON ({parse_error})",
-                                       hint="Send arguments as a single JSON object matching the tool schema.")
+                raise InvalidArgsError(f"HTTP 400: 工具参数不是合法 JSON（{parse_error}）",
+                                       hint="参数请以一个符合工具 schema 的 JSON 对象发送。")
             if spec is None:
-                raise InvalidArgsError(f"HTTP 400: unknown tool '{name}'",
-                                       hint=f"Available tools: {', '.join(self.registry.names())}")
+                raise InvalidArgsError(f"HTTP 400: 未知工具 '{name}'",
+                                       hint=f"可用工具：{', '.join(self.registry.names())}")
             validated = self.registry.validate(name, args or {})
             if self.injector is not None:
                 decision = self.injector.decide(name, kind, args)

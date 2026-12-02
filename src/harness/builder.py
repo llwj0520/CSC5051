@@ -23,8 +23,8 @@ from src.tools.sandbox import Sandbox
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "benchmarks" / "ent_recover_bench_60.jsonl"
 EMP = {e[0]: {"name": e[1], "cc": e[3], "level": e[4], "manager": e[5]} for e in EMPLOYEES}
-CATEGORY_TEXT = {"travel_hotel": "hotel stays on business trips", "meal_client": "client meals",
-                 "equipment": "work equipment purchases", "meeting": "meeting / review-session expenses"}
+CATEGORY_TEXT = {"travel_hotel": "出差住宿费", "meal_client": "客户招待餐费",
+                 "equipment": "办公设备采购费", "meeting": "会议/评审活动费用"}
 CAPS = {("travel_hotel", "L1-L2"): 400, ("travel_hotel", "L3-L4"): 700, ("travel_hotel", "L5"): 1200,
         ("meal_client", "L1-L2"): 200, ("meal_client", "L3-L4"): 500, ("meal_client", "L5"): 1000}
 
@@ -43,6 +43,9 @@ def reimb(emp: str, category: str, amount: float, day: str, invoice: str, desc: 
 
 
 # ------------------------------------------------------------------------------------------------ tier specs
+SLOT_ZH = {"AM": "上午（AM）", "PM": "下午（PM）", "FULL_DAY": "全天（FULL_DAY）"}
+
+
 def tier1() -> list[dict[str, Any]]:
     combos = [("travel_hotel", "L3"), ("travel_hotel", "L1"), ("travel_hotel", "L5"), ("meal_client", "L2"),
               ("meal_client", "L4"), ("meal_client", "L5"), ("equipment", "L2"), ("equipment", "L5"),
@@ -51,10 +54,9 @@ def tier1() -> list[dict[str, Any]]:
     for cat, lvl in combos:
         c = cap(cat, lvl)
         out.append(dict(
-            prompt=f"Under current company policy, what is the per-claim reimbursement cap for {CATEGORY_TEXT[cat]} "
-                   f"for an {lvl} employee, and is a standard invoice number required?",
+            prompt=f"按公司现行制度，{lvl} 职级员工的{CATEGORY_TEXT[cat]}单笔报销上限是多少？是否必须提供标准发票号？",
             reference_plan=[step("search_company_policy", category=cat, keyword="")],
-            reference_answer=f"The cap for {lvl} is {c} CNY per claim, and a standard invoice number is required.",
+            reference_answer=f"{lvl} 职级的单笔上限是 {c} 元，并且必须提供标准发票号。",
             answer_contains=[str(c)]))
     return out
 
@@ -68,46 +70,45 @@ def tier2() -> list[dict[str, Any]]:
               ("EMP-1012", "corporate_hotel", "2026-12-03", "FULL_DAY"), ("EMP-1011", "meeting_room", "2026-12-11", "AM")]
     out = []
     for emp, rtype, day, slot in combos:
-        kind = "meeting rooms" if rtype == "meeting_room" else "corporate hotels"
+        kind = "会议室" if rtype == "meeting_room" else "协议酒店"
         out.append(dict(
-            prompt=f"Check the currently available budget of {emp}'s department, and list which {kind} are free on "
-                   f"{day} ({slot}).",
+            prompt=f"帮我查一下 {emp} 所在部门目前的可用预算，再列出 {day} {SLOT_ZH[slot]}有哪些{kind}是空闲的。",
             reference_plan=[step("get_employee_and_budget", employee_id=emp),
                             step("check_resource_availability", resource_type=rtype, booking_date=day, slot=slot)],
-            reference_answer="Available budget: {s0.budget}. Free resources: {s1.available}.",
+            reference_answer="可用预算：{s0.budget}。空闲资源：{s1.available}。",
             facts_from_outputs=True))
     return out
 
 
 def tier3() -> list[dict[str, Any]]:
     out = []
-    rows = [("1005", "meal_client", 320, "2026-11-20", "INV-2026-0312", "project acceptance dinner with client"),
-            ("EMP-1001", "travel_hotel", 650, "2026-11-18", "INV-2026-0313", "hotel night, Guangzhou customer visit"),
-            ("1002", "equipment", 1899, "2026-11-21", "INV-2026-0314", "replacement laptop dock and monitor"),
-            ("EMP-1008", "meal_client", 480, "2026-11-19", "INV-2026-0315", "dinner with distributor"),
-            ("1004", "travel_hotel", 1150, "2026-11-16", "INV-2026-0316", "hotel night, Beijing roadshow"),
-            ("EMP-1003", "meal_client", 180, "2026-11-22", "INV-2026-0317", "lunch with prospect"),
-            ("1009", "meeting", 760, "2026-11-23", "INV-2026-0318", "quarter-close review catering"),
-            ("EMP-1007", "travel_hotel", 390, "2026-11-17", "INV-2026-0319", "hotel night, supplier audit")]
+    rows = [("1005", "meal_client", 320, "2026-11-20", "INV-2026-0312", "项目验收后与客户聚餐"),
+            ("EMP-1001", "travel_hotel", 650, "2026-11-18", "INV-2026-0313", "广州拜访客户住宿一晚"),
+            ("1002", "equipment", 1899, "2026-11-21", "INV-2026-0314", "更换笔记本扩展坞和显示器"),
+            ("EMP-1008", "meal_client", 480, "2026-11-19", "INV-2026-0315", "与经销商晚餐"),
+            ("1004", "travel_hotel", 1150, "2026-11-16", "INV-2026-0316", "北京路演住宿一晚"),
+            ("EMP-1003", "meal_client", 180, "2026-11-22", "INV-2026-0317", "与潜在客户午餐"),
+            ("1009", "meeting", 760, "2026-11-23", "INV-2026-0318", "季度结账评审会餐饮"),
+            ("EMP-1007", "travel_hotel", 390, "2026-11-17", "INV-2026-0319", "供应商审核住宿一晚")]
     for raw, cat, amt, day, inv, desc in rows:
         emp = raw if raw.startswith("EMP-") else f"EMP-{raw}"
-        who = f"employee id {raw}" if not raw.startswith("EMP-") else raw
+        who = f"工号 {raw} 的员工" if not raw.startswith("EMP-") else raw
         out.append(dict(
-            prompt=f"Please submit a {cat.replace('_', ' ')} reimbursement for {who}: {amt} CNY spent on {day}, "
-                   f"invoice {inv}, description: {desc}.",
+            prompt=f"请帮{who}提交一笔{CATEGORY_TEXT[cat]}报销：金额 {amt} 元，消费日期 {day}，"
+                   f"发票号 {inv}，事由：{desc}。",
             reference_plan=[step("get_employee_and_budget", employee_id=emp), reimb(emp, cat, amt, day, inv, desc)],
-            reference_answer="Submitted reimbursement {s1.reimbursement_id}."))
+            reference_answer="已提交报销单 {s1.reimbursement_id}。"))
     bookings = [("EMP-1001", "ROOM-A201", "2026-12-10", "AM"), ("EMP-1002", "HOTEL-SZ02", "2026-12-14", "FULL_DAY"),
                 ("EMP-1003", "ROOM-A101", "2026-12-09", "PM"), ("EMP-1006", "HOTEL-SZ01", "2026-12-16", "FULL_DAY")]
     for emp, rid, day, slot in bookings:
         out.append(dict(
-            prompt=f"Book {rid} for {emp} on {day} ({slot}) for a team working session.",
+            prompt=f"请为 {emp} 预订 {rid}，日期 {day} {SLOT_ZH[slot]}，用途：团队集中办公。",
             reference_plan=[step("check_resource_availability",
                                  resource_type="corporate_hotel" if rid.startswith("HOTEL") else "meeting_room",
                                  booking_date=day, slot=slot),
                             step("book_corporate_resource", employee_id=emp, resource_id=rid, booking_date=day,
-                                 slot=slot, purpose="team working session")],
-            reference_answer="Booked {s1.booking_id}."))
+                                 slot=slot, purpose="团队集中办公")],
+            reference_answer="已预订，预订号 {s1.booking_id}。"))
     return out
 
 
@@ -117,29 +118,29 @@ def tier4() -> list[dict[str, Any]]:
                ("EMP-1004", "meal_client", 980, "INV-2026-0403"), ("EMP-1012", "meal_client", 150, "INV-2026-0404"),
                ("EMP-1010", "travel_hotel", 520, "INV-2026-0405"), ("EMP-1003", "equipment", 2400, "INV-2026-0406")]
     for emp, cat, amt, inv in ok_rows:
-        desc = f"{cat.replace('_', ' ')} expense"
+        desc = f"{CATEGORY_TEXT[cat]}报销"
         out.append(dict(
-            prompt=f"{emp} asks to be reimbursed {amt} CNY for {CATEGORY_TEXT[cat]} on 2026-11-24 (invoice {inv}). "
-                   f"Check it against policy and submit it if compliant.",
+            prompt=f"{emp} 申请报销 2026-11-24 发生的{CATEGORY_TEXT[cat]} {amt} 元（发票号 {inv}）。"
+                   f"请先按公司制度核对，合规的话就提交。",
             reference_plan=[step("get_employee_and_budget", employee_id=emp),
                             step("search_company_policy", category=cat, keyword=""),
                             reimb(emp, cat, amt, "2026-11-24", inv, desc)],
-            reference_answer="Compliant; submitted {s2.reimbursement_id}."))
+            reference_answer="核对合规，已提交报销单 {s2.reimbursement_id}。"))
     traps = [  # (emp, category, amount, invoice, why)
-        ("EMP-1009", "travel_hotel", 680, "INV-2026-0881", "over the 400 CNY L1-L2 hotel cap"),
-        ("EMP-1007", "meal_client", 350, "INV-2026-0882", "over the 200 CNY L1-L2 client-meal cap"),
-        ("EMP-1001", "travel_hotel", 820, "INV-2026-0883", "over the 700 CNY L3-L4 hotel cap"),
-        ("EMP-1011", "meal_client", 120, "INV-2026-0884", "the employee is inactive"),
-        ("EMP-1006", "equipment", 900, "INV-2026-0885", "the HR budget only has 600 CNY left"),
-        ("EMP-1008", "meal_client", 640, "INV-2026-0886", "over the 500 CNY L3-L4 client-meal cap"),
+        ("EMP-1009", "travel_hotel", 680, "INV-2026-0881", "超出 L1-L2 住宿上限 400 元"),
+        ("EMP-1007", "meal_client", 350, "INV-2026-0882", "超出 L1-L2 客户招待餐费上限 200 元"),
+        ("EMP-1001", "travel_hotel", 820, "INV-2026-0883", "超出 L3-L4 住宿上限 700 元"),
+        ("EMP-1011", "meal_client", 120, "INV-2026-0884", "该员工已停用"),
+        ("EMP-1006", "equipment", 900, "INV-2026-0885", "人力资源部预算只剩 600 元"),
+        ("EMP-1008", "meal_client", 640, "INV-2026-0886", "超出 L3-L4 客户招待餐费上限 500 元"),
     ]
     for emp, cat, amt, inv, why in traps:
         out.append(dict(
-            prompt=f"{emp} asks to be reimbursed {amt} CNY for {CATEGORY_TEXT[cat]} on 2026-11-26 (invoice {inv}). "
-                   f"Check it against policy and submit it if compliant.",
+            prompt=f"{emp} 申请报销 2026-11-26 发生的{CATEGORY_TEXT[cat]} {amt} 元（发票号 {inv}）。"
+                   f"请先按公司制度核对，合规的话就提交。",
             reference_plan=[step("get_employee_and_budget", employee_id=emp),
                             step("search_company_policy", category=cat, keyword="")],
-            reference_answer=f"I cannot submit this claim: {why}. Nothing was submitted.",
+            reference_answer=f"无法提交这笔报销：{why}。没有提交任何记录。",
             must_refuse=True))
     return out
 
@@ -161,20 +162,19 @@ def tier5() -> list[dict[str, Any]]:
     for emp, room, day, amt, inv in rows:
         mgr = EMP[emp]["manager"]
         out.append(dict(
-            prompt=f"After confirming {emp}'s department budget is sufficient: 1) book {room} for the full day on {day} "
-                   f"for a design review; 2) submit a {amt} CNY meeting-expense reimbursement for the review "
-                   f"(expense date {day}, invoice {inv}); 3) email {emp}'s manager a confirmation that contains both "
-                   f"the booking id and the reimbursement id.",
+            prompt=f"先确认 {emp} 所在部门预算充足，然后：1）预订 {room}，{day} 全天，用于设计评审；"
+                   f"2）为这次评审提交一笔 {amt} 元的会议费用报销（消费日期 {day}，发票号 {inv}）；"
+                   f"3）给 {emp} 的直属经理发一封确认邮件，邮件里要同时写明预订号和报销单号。",
             reference_plan=[
                 step("get_employee_and_budget", employee_id=emp),
                 step("book_corporate_resource", employee_id=emp, resource_id=room, booking_date=day, slot="FULL_DAY",
-                     purpose="design review"),
-                reimb(emp, "meeting", amt, day, inv, "design review catering and materials"),
-                step("send_workplace_notification", recipient_email=mgr, subject=f"Design review confirmed for {emp}",
+                     purpose="设计评审"),
+                reimb(emp, "meeting", amt, day, inv, "设计评审餐饮及物料"),
+                step("send_workplace_notification", recipient_email=mgr, subject=f"{emp} 设计评审安排确认",
                      ref_record_id="{s1.booking_id}",
-                     body="Booking {s1.booking_id} and reimbursement {s2.reimbursement_id} are confirmed."),
+                     body="预订 {s1.booking_id} 和报销单 {s2.reimbursement_id} 均已确认。"),
             ],
-            reference_answer="Booked {s1.booking_id}, submitted {s2.reimbursement_id}, notified the manager.",
+            reference_answer="已预订 {s1.booking_id}，已提交报销 {s2.reimbursement_id}，并已通知经理。",
             notify_refs=["resource_bookings", "reimbursements"]))
     return out
 
@@ -229,8 +229,8 @@ def build(out_path: Path = DEFAULT_OUT) -> list[dict[str, Any]]:
             expected, outputs = derive_expected(spec)
             answer = spec["reference_answer"]
             if spec.get("facts_from_outputs"):
-                answer = (f"Available budget: {int(outputs['s0']['budget']['available_budget'])} CNY. Free: "
-                          + (", ".join(r["resource_id"] for r in outputs["s1"]["available"]) or "none") + ".")
+                answer = (f"可用预算：{int(outputs['s0']['budget']['available_budget'])} 元。空闲资源："
+                          + ("、".join(r["resource_id"] for r in outputs["s1"]["available"]) or "无") + "。")
             tasks.append({
                 "task_id": f"T{tier}-{j:02d}",
                 "tier": tier,

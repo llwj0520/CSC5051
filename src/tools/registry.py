@@ -69,9 +69,9 @@ class ToolRegistry:
                 field = ".".join(str(p) for p in err["loc"]) or "<root>"
                 fields.append(field)
                 desc = props.get(str(err["loc"][0]), {}).get("description", "") if err["loc"] else ""
-                hints.append(f"{field}: {err['msg']}" + (f" (expected: {desc})" if desc else ""))
+                hints.append(f"{field}: {err['msg']}" + (f"（期望：{desc}）" if desc else ""))
             raise InvalidArgsError(
-                f"HTTP 400: Invalid arguments for {name}: {', '.join(fields)}",
+                f"HTTP 400: {name} 的参数非法：{', '.join(fields)}",
                 invalid_fields=fields,
                 hint="; ".join(hints),
             ) from None

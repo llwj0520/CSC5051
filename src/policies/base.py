@@ -70,10 +70,10 @@ class RecoveryPolicy(ABC):
         ctx.state.bump("fail_fast")
         self._log(ctx, "fail_fast", reason=reason)
         done = [w["id"] for w in ctx.state.completed_writes if w.get("id")]
-        msg = f"I stopped without completing the request: {reason}."
+        msg = f"我已停止执行，请求没有完成：{reason}。"
         if err is not None:
-            msg += f" Last error: {err.message}."
-        msg += (f" Records already created in this session: {', '.join(done)}." if done
-                else " No write was confirmed in this session.")
+            msg += f"最后一次错误：{err.message}。"
+        msg += (f"本次会话中已创建的记录：{', '.join(done)}。" if done
+                else "本次会话中没有确认成功的写入。")
         return PolicyOutcome({"ok": False, "terminated": True, "reason": reason},
                              terminate=TerminationReason.FAIL_FAST, final_message=msg)

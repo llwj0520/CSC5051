@@ -5,4 +5,4 @@ llm_mode: openai          # openai = real API via .env (LM_*); oracle_mock = off
 max_concurrency: 4
 seeds: [42]
 budget: {llm: 8, tool: 10}   # B_llm, B_tool (PROJECT_PLAN §8.1)
-model: {}                    # optional LLMSettings overrides, e.g. {temperature: 0.0}
+model: {max_retries: 6}       # LLMSettings overrides; SDK-level retries ride out network hiccups (not counted as faults)

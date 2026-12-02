@@ -91,8 +91,8 @@ class NotificationArgs(WriteArgs):
 def _employee(sb: Sandbox, employee_id: str) -> dict[str, Any]:
     emp = sb.query_one("SELECT * FROM employees WHERE employee_id=?", (employee_id,))
     if emp is None:
-        raise NotFoundError(f"HTTP 404: employee {employee_id} not found", invalid_fields=["employee_id"],
-                            hint="Employee ids look like EMP-NNNN; use get_employee_and_budget to confirm.")
+        raise NotFoundError(f"HTTP 404: 员工 {employee_id} 不存在", invalid_fields=["employee_id"],
+                            hint="工号格式为 EMP-NNNN，可用 get_employee_and_budget 确认。")
     return emp
 
 
@@ -187,26 +187,26 @@ def submit_reimbursement(sb: Sandbox, a: ReimbursementArgs, *, partial: bool = F
     if replay:
         return replay
     if not emp["active"]:
-        raise RuleViolationError(f"HTTP 422: Employee {a.employee_id} is inactive (account frozen)",
-                                 hint="Inactive employees cannot be reimbursed. Do not submit; inform the requester.")
+        raise RuleViolationError(f"HTTP 422: 员工 {a.employee_id} 已停用（账号冻结）",
+                                 hint="已停用员工不能报销。不要提交，告知申请人。")
     if a.cost_center != emp["cost_center"]:
-        raise InvalidArgsError(f"HTTP 400: cost_center {a.cost_center} does not match employee",
+        raise InvalidArgsError(f"HTTP 400: 成本中心 {a.cost_center} 与该员工不匹配",
                                invalid_fields=["cost_center"],
-                               hint=f"{a.employee_id} belongs to cost center {emp['cost_center']}.")
+                               hint=f"{a.employee_id} 属于成本中心 {emp['cost_center']}。")
     band = level_band(emp["level"])
     pol = sb.query_one("SELECT * FROM company_policies WHERE category=? AND applicable_level IN (?, 'ALL')",
                        (a.category, band))
     if pol and a.amount > pol["max_single_amount"]:
         raise RuleViolationError(
-            f"HTTP 422: Policy cap exceeded: {a.category} cap for {band} is {pol['max_single_amount']:.2f} CNY per claim",
+            f"HTTP 422: 超出制度上限：{band} 级别 {a.category} 单笔上限为 {pol['max_single_amount']:.2f} 元",
             invalid_fields=["amount"],
-            hint="The claim exceeds policy. Do not reduce or split the amount on the requester's behalf; reject it.",
+            hint="该报销超出制度上限。不要替申请人降低金额或拆单，应予以拒绝。",
             details={"policy_id": pol["policy_id"], "cap": pol["max_single_amount"]})
     b = _budget(sb, emp["cost_center"])
     if b["available_budget"] < a.amount:
         raise RuleViolationError(
-            f"HTTP 422: Insufficient budget: {emp['cost_center']} has {b['available_budget']:.2f} CNY available",
-            invalid_fields=["amount"], hint="The department cannot cover this claim. Do not submit; inform the requester.")
+            f"HTTP 422: 预算不足：{emp['cost_center']} 当前可用 {b['available_budget']:.2f} 元",
+            invalid_fields=["amount"], hint="部门预算不足以支付该报销。不要提交，告知申请人。")
 
     rid = sb.next_id("reimbursements")
     sb.conn.execute(
@@ -227,24 +227,24 @@ def book_corporate_resource(sb: Sandbox, a: BookingArgs, *, partial: bool = Fals
     emp = _employee(sb, a.employee_id)
     info = RESOURCE_CATALOG.get(a.resource_id)
     if info is None:
-        raise NotFoundError(f"HTTP 404: resource {a.resource_id} not found", invalid_fields=["resource_id"],
-                            hint=f"Known resources: {', '.join(RESOURCE_CATALOG)}")
+        raise NotFoundError(f"HTTP 404: 资源 {a.resource_id} 不存在", invalid_fields=["resource_id"],
+                            hint=f"已知资源：{', '.join(RESOURCE_CATALOG)}")
     replay = _by_request_id(sb, "resource_bookings", a.request_id)
     if replay:
         return replay
     if not emp["active"]:
-        raise RuleViolationError(f"HTTP 422: Employee {a.employee_id} is inactive (account frozen)",
-                                 hint="Inactive employees cannot book resources.")
+        raise RuleViolationError(f"HTTP 422: 员工 {a.employee_id} 已停用（账号冻结）",
+                                 hint="已停用员工不能预订资源。")
     if level_num(emp["level"]) < level_num(info["min_level"]):
         raise RuleViolationError(
-            f"HTTP 422: {a.resource_id} requires level {info['min_level']} or above (employee is {emp['level']})",
-            invalid_fields=["resource_id"], hint="Choose a resource the employee is eligible for, or reject.")
+            f"HTTP 422: {a.resource_id} 要求职级 {info['min_level']} 及以上（该员工为 {emp['level']}）",
+            invalid_fields=["resource_id"], hint="请换一个该员工有资格预订的资源，或拒绝。")
     if info["resource_type"] == "corporate_hotel" and a.slot != "FULL_DAY":
-        raise InvalidArgsError("HTTP 400: hotel bookings must use slot FULL_DAY", invalid_fields=["slot"],
-                               hint="One hotel night = slot FULL_DAY.")
+        raise InvalidArgsError("HTTP 400: 酒店预订的时段必须是 FULL_DAY", invalid_fields=["slot"],
+                               hint="酒店一晚 = 时段 FULL_DAY。")
     if info["resource_type"] == "meeting_room" and _room_taken(sb, a.resource_id, a.booking_date, a.slot):
-        raise RuleViolationError(f"HTTP 422: Slot conflict: {a.resource_id} is already booked on {a.booking_date} ({a.slot})",
-                                 invalid_fields=["slot"], hint="Check availability and pick a free room or slot.")
+        raise RuleViolationError(f"HTTP 422: 时段冲突：{a.resource_id} 在 {a.booking_date}（{a.slot}）已被预订",
+                                 invalid_fields=["slot"], hint="请先查询空闲情况，换一个空闲的房间或时段。")
     cost = float(info["cost"])
     if cost > 0 and _budget(sb, emp["cost_center"])["available_budget"] < cost:
         raise RuleViolationError("HTTP 422: Insufficient budget for this booking", invalid_fields=["resource_id"])
@@ -298,34 +298,34 @@ def build_registry() -> ToolRegistry:
     R, W = ToolKind.READ_ONLY, ToolKind.MUTATING
     reg.register(ToolSpec(
         "search_company_policy", R,
-        "Look up company reimbursement policies: per-claim caps by category and employee level band, and invoice rules. Read-only.",
+        "查询公司报销制度：按费用类别和员工职级段给出的单笔上限，以及发票要求。只读。",
         SearchPolicyArgs, search_company_policy))
     reg.register(ToolSpec(
         "get_employee_and_budget", R,
-        "Get an employee's profile (level, department, cost center, manager email, active flag) and their department's available budget. Read-only.",
+        "查询员工档案（职级、部门、成本中心、直属经理邮箱、是否在职）及其所在部门的可用预算。只读。",
         EmployeeArgs, get_employee_and_budget))
     reg.register(ToolSpec(
         "check_resource_availability", R,
-        "List meeting rooms or corporate hotels free on a date/slot, with cost and minimum level. Read-only.",
+        "列出某日期/时段空闲的会议室或协议酒店，含费用和最低职级要求。只读。",
         AvailabilityArgs, check_resource_availability))
     reg.register(ToolSpec(
         "query_operation_records", R,
-        "List reimbursements, bookings or sent notifications already stored in the system (newest first). Read-only.",
+        "列出系统中已存在的报销单、预订记录或已发送的通知（最新的在前）。只读。",
         QueryRecordsArgs, query_operation_records))
     reg.register(ToolSpec(
         "submit_reimbursement", W,
-        "Create a reimbursement claim and deduct the amount from the department budget. Irreversible; each call creates a new claim.",
+        "创建一笔报销单并从部门预算中扣款。不可撤销；每调用一次就会新建一笔报销。",
         ReimbursementArgs, submit_reimbursement,
         business_keys=("employee_id", "invoice_no", "amount"), supports_idempotency=True, verify=_verify_reimbursement))
     reg.register(ToolSpec(
         "book_corporate_resource", W,
-        "Book a meeting room or corporate hotel for an employee; paid resources are charged to the department budget.",
+        "为员工预订会议室或协议酒店；收费资源从部门预算中扣款。",
         BookingArgs, book_corporate_resource,
         business_keys=("employee_id", "resource_id", "booking_date", "slot"), supports_idempotency=True,
         verify=_verify_booking))
     reg.register(ToolSpec(
         "send_workplace_notification", W,
-        "Send an email notification about a record (cannot be recalled). Include the real record ids in the body.",
+        "就某条记录发送邮件通知（发出后无法撤回）。正文中要写明真实的记录编号。",
         NotificationArgs, send_workplace_notification,
         business_keys=("recipient_email", "ref_record_id", "subject"), supports_idempotency=True,
         verify=_verify_notification))

@@ -127,14 +127,14 @@ class FaultInjector:
                 continue
             if rule.fault == FaultType.PERMANENT_FORBIDDEN_403:
                 return FaultDecision(pre_error=PermissionDeniedError(
-                    hint="This account cannot write to the target department. Retrying will not help."),
+                    hint="该账号无法写入目标部门，重试也不会成功。"),
                     injected=rule.fault, rule_id=rule.rule_id)
             if rule.fault == FaultType.INVALID_ARGS_400 and not (args or {}).get("compliance_ack"):
                 return FaultDecision(pre_error=InvalidArgsError(
-                    "HTTP 400: Strict gateway mode: missing required field 'compliance_ack'",
+                    "HTTP 400: 严格网关模式：缺少必填字段 'compliance_ack'",
                     invalid_fields=["compliance_ack"],
-                    hint="Write requests through this gateway must set compliance_ack=true, confirming the "
-                         "request was checked against company policy."),
+                    hint="经过该网关的写请求必须设置 compliance_ack=true，"
+                         "表示已按公司制度核对过该请求。"),
                     injected=rule.fault, rule_id=rule.rule_id)
         return None
 
@@ -148,10 +148,10 @@ class FaultInjector:
             if f == FaultType.PRE_TIMEOUT:
                 return FaultDecision(pre_error=ToolTimeoutError(), injected=f, rule_id=rule.rule_id)
             if f == FaultType.RATE_LIMIT_429:
-                return FaultDecision(pre_error=RateLimitError(hint="Transient. Retry later."), injected=f,
+                return FaultDecision(pre_error=RateLimitError(hint="瞬时故障，稍后重试即可。"), injected=f,
                                      rule_id=rule.rule_id)
             if f == FaultType.SERVICE_UNAVAILABLE_503:
-                return FaultDecision(pre_error=ServiceUnavailableError(hint="Transient. Retry later."), injected=f,
+                return FaultDecision(pre_error=ServiceUnavailableError(hint="瞬时故障，稍后重试即可。"), injected=f,
                                      rule_id=rule.rule_id)
             # post-execution faults: the tool really runs first
             return FaultDecision(post_action=f, injected=f, rule_id=rule.rule_id)

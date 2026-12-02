@@ -1,0 +1,42 @@
+{
+  "name": "exp6_side_effects",
+  "policies": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "TVR"
+  ],
+  "fault_profiles": [
+    {
+      "name": "write_side_effects",
+      "fault": "POST_EXEC_TIMEOUT"
+    },
+    {
+      "name": "write_side_effects",
+      "fault": "PARTIAL_EXECUTION"
+    }
+  ],
+  "seeds": [
+    42
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": [
+    3,
+    4,
+    5
+  ],
+  "task_ids": null,
+  "only_write_tasks": true,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {}
+}

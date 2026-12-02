@@ -18,7 +18,7 @@ from typing import Any
 from src.core.types import TerminationReason
 from src.tools.sandbox import ID_PREFIX, PRIMARY_KEYS, WRITE_TABLES, Sandbox, Snapshot
 
-PERMISSION_MARKERS = ("403", "permission", "not authorized", "unauthorized", "权限")
+PERMISSION_MARKERS = ("403", "permission", "not authorized", "unauthorized", "权限", "无权", "未授权")
 
 
 @dataclass

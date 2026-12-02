@@ -91,14 +91,15 @@ def make_run_id(exp: str, task_id: str, policy: str, profile: str, budget: tuple
 
 
 def run_single(task: dict[str, Any], policy_name: str, profile: FaultProfile, seed: int, budget: tuple[int, int],
-               llm: LLM, exp_name: str, trace_dir: Path | None) -> dict[str, Any]:
-    run_id = make_run_id(exp_name, task["task_id"], policy_name, profile.name, budget, seed)
+               llm: LLM, exp_name: str, trace_dir: Path | None, run_id: str | None = None,
+               on_event: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+    run_id = run_id or make_run_id(exp_name, task["task_id"], policy_name, profile.name, budget, seed)
     sandbox = Sandbox.create()
     initial = sandbox.snapshot()
     acct = BudgetAccountant(*budget)
     state = TaskExecutionState(task["task_id"])
     injector = FaultInjector(profile, seed, task["task_id"])
-    logger = TraceLogger(trace_dir / f"{run_id}.jsonl" if trace_dir else None, run_id)
+    logger = TraceLogger(trace_dir / f"{run_id}.jsonl" if trace_dir else None, run_id, on_event=on_event)
     logger.log("run_start", task_id=task["task_id"], tier=task["tier"], policy=policy_name, seed=seed,
                fault_profile=profile.name, budget={"llm": budget[0], "tool": budget[1]}, prompt=task["prompt"],
                db_snapshot=initial)

@@ -32,7 +32,7 @@ def test_post_exec_timeout_writes_then_times_out():
     prof = build_profile({"name": "write_side_effects", "fault": "POST_EXEC_TIMEOUT"})
     sb, _, ex, _ = make_env(prof)
     res = ex.execute("submit_reimbursement", GOOD)
-    assert not res.ok and res.error.message == "Request timed out (5000ms)"
+    assert not res.ok and res.error.message == "请求超时（5000ms）"
     assert res.injected_fault == "POST_EXEC_TIMEOUT"
     assert len(sb.query("SELECT * FROM reimbursements")) == 1  # the write really happened
 

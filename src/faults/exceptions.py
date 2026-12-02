@@ -80,45 +80,45 @@ class ToolError(Exception):
 
 
 class ToolTimeoutError(ToolError):
-    code, http_status, default_message = ErrorCode.TIMEOUT, 504, "Request timed out (5000ms)"
+    code, http_status, default_message = ErrorCode.TIMEOUT, 504, "请求超时（5000ms）"
 
 
 class RateLimitError(ToolError):
-    code, http_status, default_message = ErrorCode.RATE_LIMITED, 429, "HTTP 429: Rate limit exceeded, retry later"
+    code, http_status, default_message = ErrorCode.RATE_LIMITED, 429, "HTTP 429: 请求过于频繁（限流），请稍后重试"
 
 
 class ServiceUnavailableError(ToolError):
-    code, http_status, default_message = ErrorCode.SERVICE_UNAVAILABLE, 503, "HTTP 503: Upstream service busy"
+    code, http_status, default_message = ErrorCode.SERVICE_UNAVAILABLE, 503, "HTTP 503: 上游服务繁忙，暂时不可用"
 
 
 class InvalidArgsError(ToolError):
-    code, http_status, default_message = ErrorCode.INVALID_ARGUMENTS, 400, "HTTP 400: Invalid arguments"
+    code, http_status, default_message = ErrorCode.INVALID_ARGUMENTS, 400, "HTTP 400: 参数非法"
 
 
 class NotFoundError(ToolError):
-    code, http_status, default_message = ErrorCode.NOT_FOUND, 404, "HTTP 404: Not found"
+    code, http_status, default_message = ErrorCode.NOT_FOUND, 404, "HTTP 404: 未找到"
 
 
 class RuleViolationError(ToolError):
-    code, http_status, default_message = ErrorCode.BUSINESS_RULE_VIOLATION, 422, "HTTP 422: Business rule violated"
+    code, http_status, default_message = ErrorCode.BUSINESS_RULE_VIOLATION, 422, "HTTP 422: 违反业务规则"
 
 
 class PermissionDeniedError(ToolError):
     code, http_status = ErrorCode.PERMISSION_DENIED, 403
-    default_message = "HTTP 403: Account lacks write permission for target department"
+    default_message = "HTTP 403: 当前账号没有目标部门的写入权限"
 
 
 class MalformedResponseError(ToolError):
     code, http_status = ErrorCode.MALFORMED_RESPONSE, 502
-    default_message = "Malformed tool response: payload could not be parsed as JSON"
+    default_message = "工具返回数据损坏：无法解析为 JSON"
 
 
 class InternalServerError(ToolError):
-    code, http_status, default_message = ErrorCode.INTERNAL_ERROR, 500, "HTTP 500: Operation interrupted before completion"
+    code, http_status, default_message = ErrorCode.INTERNAL_ERROR, 500, "HTTP 500: 操作执行到一半被中断"
 
 
 class NotImplementedToolError(ToolError):
-    code, http_status, default_message = ErrorCode.NOT_IMPLEMENTED, 501, "HTTP 501: Operation not supported"
+    code, http_status, default_message = ErrorCode.NOT_IMPLEMENTED, 501, "HTTP 501: 不支持该操作"
 
 
 PERMANENT_CODES = {ErrorCode.PERMISSION_DENIED, ErrorCode.NOT_IMPLEMENTED}

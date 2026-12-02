@@ -62,7 +62,7 @@ class OracleMockLLM:
 
     def __init__(self, task: dict[str, Any], max_step_attempts: int = 3):
         self.plan: list[dict[str, Any]] = task.get("reference_plan", [])
-        self.answer: str = task.get("reference_answer", "Done.")
+        self.answer: str = task.get("reference_answer", "已完成。")
         self.max_step_attempts = max_step_attempts
         self.i = 0
         self.step_attempts = 0
@@ -86,7 +86,7 @@ class OracleMockLLM:
                 text = json.dumps(obs)
                 if any(m in text for m in self.GIVE_UP_MARKERS) or self.step_attempts >= self.max_step_attempts:
                     reason = obs.get("message") or obs.get("error") or obs.get("reason") or "tool error"
-                    return _resp({"role": "assistant", "content": f"I could not complete the request: {reason}"},
+                    return _resp({"role": "assistant", "content": f"无法完成该请求：{reason}"},
                                  messages)
                 if "compliance_ack" in text:
                     self.extra_args["compliance_ack"] = True

@@ -65,7 +65,7 @@ class TVRPolicy(RecoveryPolicy):
         fp = args_fingerprint(call.name, args)
         if self.m1 and fp in ctx.state.bad_arg_fps:
             ctx.state.bump("intercepts")
-            return self._fail_fast(ctx, f"the model resubmitted arguments already rejected for {call.name}")
+            return self._fail_fast(ctx, f"模型再次提交了 {call.name} 已被拒绝过的同一组参数")
         res = self._exec(ctx, call.name, args, "model", call.parse_error)
         return self._recover(ctx, call, args, fp, res)
 
@@ -81,7 +81,7 @@ class TVRPolicy(RecoveryPolicy):
             self._log(ctx, "triage", tool=call.name, error=err.code.value, route=cls)
 
             if cls == PERMANENT and self.m3:
-                return self._fail_fast(ctx, f"permanent error from {call.name}", err)
+                return self._fail_fast(ctx, f"{call.name} 返回永久性错误", err)
 
             if cls == UNCERTAIN_WRITE and self.m2:
                 return self._verify_then_retry(ctx, call, args)
@@ -96,14 +96,14 @@ class TVRPolicy(RecoveryPolicy):
                     res = self._exec(ctx, call.name, args, "direct_retry", call.parse_error)
                     continue
                 if self.m3:
-                    return self._fail_fast(ctx, f"transient fault on {call.name} persisted after {self.retry_cap} retries", err)
+                    return self._fail_fast(ctx, f"{call.name} 的瞬时故障在重试 {self.retry_cap} 次后仍未恢复", err)
                 return self._feedback(ctx, err)
 
             if cls == REPAIRABLE and self.m1:
                 ctx.state.bad_arg_fps.add(fp)
                 ctx.state.repair_counts[call.name] += 1
                 if ctx.state.repair_counts[call.name] > self.repair_cap:
-                    return self._fail_fast(ctx, f"repair limit ({self.repair_cap}) reached for {call.name}", err)
+                    return self._fail_fast(ctx, f"{call.name} 的修复次数已达上限（{self.repair_cap}）", err)
                 return self._feedback(ctx, err, repair_attempts_left=self.repair_cap - ctx.state.repair_counts[call.name])
 
             return self._feedback(ctx, err)
@@ -118,13 +118,13 @@ class TVRPolicy(RecoveryPolicy):
     def _verify_then_retry(self, ctx: PolicyContext, call: ToolCall, args: dict[str, Any] | None) -> PolicyOutcome:
         spec = ctx.registry.get(call.name)
         if spec is None or spec.verify is None or args is None:
-            return self._feedback(ctx, ToolError("write outcome unknown and no verifier is available"))
+            return self._feedback(ctx, ToolError("写入结果未知，且没有可用的查账方式"))
         query_args, match = spec.verify(args)
         last_err: ToolError | None = None
 
         for cycle in range(self.max_verify_cycles):
             if self.m3 and not ctx.budget.can_call_tool():
-                return self._fail_fast(ctx, f"cannot verify {call.name}: tool budget exhausted", last_err)
+                return self._fail_fast(ctx, f"无法核实 {call.name} 的结果：工具预算已用完", last_err)
             ctx.state.bump("verifications")
             self._log(ctx, "verify", tool=call.name, cycle=cycle, query=query_args)
             vres = self._exec(ctx, "query_operation_records", query_args, "verify")
@@ -133,7 +133,7 @@ class TVRPolicy(RecoveryPolicy):
                     ctx.state.bump("direct_retries")
                     vres = self._exec(ctx, "query_operation_records", query_args, "verify")
             if not vres.ok:
-                return self._fail_fast(ctx, f"state of {call.name} is unknown and verification failed", vres.error)
+                return self._fail_fast(ctx, f"{call.name} 的执行状态未知，且查账失败", vres.error)
 
             matched = [r for r in vres.data.get("records", []) if match(r)]
             landed = [r for r in matched if r.get("status") != "PARTIAL"]
@@ -141,13 +141,13 @@ class TVRPolicy(RecoveryPolicy):
                 ctx.state.bump("verify_hits")
                 self._log(ctx, "reconcile", tool=call.name, record=landed[0])
                 return self._success(ctx, call.name, landed[0], recovered_via="verify_before_retry",
-                                     note="The earlier call timed out but the record exists; it was not resubmitted.")
+                                     note="之前的调用超时了，但记录已经存在；没有重复提交。")
             if matched:  # half-written record: never blind-retry on top of dirty state
-                return self._fail_fast(ctx, f"{call.name} left a partially written record "
-                                            f"{next(iter(matched[0].values()))}; manual reconciliation required")
+                return self._fail_fast(ctx, f"{call.name} 留下了一条写了一半的记录 "
+                                            f"{next(iter(matched[0].values()))}，需要人工对账处理")
 
             if self.m3 and not ctx.budget.can_call_tool():
-                return self._fail_fast(ctx, f"{call.name} did not land and no tool budget is left to resend it")
+                return self._fail_fast(ctx, f"{call.name} 没有写入成功，且已没有工具预算重新提交")
             ctx.state.bump("safe_retries")
             self._log(ctx, "safe_retry", tool=call.name)
             res = self._exec(ctx, call.name, args, "safe_retry")
@@ -156,6 +156,6 @@ class TVRPolicy(RecoveryPolicy):
             last_err = res.error
             if triage(last_err, ToolKind.MUTATING) != UNCERTAIN_WRITE:
                 if last_err.code in PERMANENT_CODES and self.m3:
-                    return self._fail_fast(ctx, f"permanent error from {call.name}", last_err)
+                    return self._fail_fast(ctx, f"{call.name} 返回永久性错误", last_err)
                 return self._feedback(ctx, last_err)
         return self._fail_fast(ctx, f"{call.name} kept timing out after verification", last_err)

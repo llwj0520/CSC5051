@@ -12,7 +12,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from src.core.types import LLMResponse
 
@@ -99,11 +99,18 @@ class OpenAICompatibleLLM:
                            "messages": messages, "tools": tools}, sort_keys=True, ensure_ascii=False, default=str)
         return hashlib.sha256(blob.encode()).hexdigest()
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+    supports_stream = True
+
+    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+                 on_delta: Callable[[str], None] | None = None) -> LLMResponse:
+        """One chat completion. With `on_delta`, text is streamed token by token (the chat workbench);
+        the returned message, usage and cache entry are identical either way."""
         key = self._key(messages, tools)
         path = self.s.cache_dir / f"{key}.json" if self.s.cache_dir else None
         if path and path.exists():
             c = json.loads(path.read_text())
+            if on_delta and c["message"].get("content"):
+                on_delta(c["message"]["content"])
             return LLMResponse(message=c["message"], prompt_tokens=c["prompt_tokens"],
                                completion_tokens=c["completion_tokens"], cost_usd=c["cost_usd"],
                                latency_ms=c.get("latency_ms", 0.0), cached=True, finish_reason=c.get("finish_reason"))
@@ -115,28 +122,69 @@ class OpenAICompatibleLLM:
             kwargs.update(tools=tools, tool_choice="auto")
         if self.s.extra_body:
             kwargs["extra_body"] = self.s.extra_body
-        resp = self.client.chat.completions.create(**kwargs)
-        latency = (time.perf_counter() - t0) * 1000
 
-        choice = resp.choices[0]
-        m = choice.message
-        message: dict[str, Any] = {"role": "assistant", "content": m.content}
-        if m.tool_calls:
-            message["tool_calls"] = [
-                {"id": tc.id, "type": "function",
-                 "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                for tc in m.tool_calls
-            ]
-        pt = resp.usage.prompt_tokens if resp.usage else 0
-        ct = resp.usage.completion_tokens if resp.usage else 0
+        if on_delta:
+            message, pt, ct, finish = self._stream(kwargs, on_delta)
+        else:
+            resp = self.client.chat.completions.create(**kwargs)
+            choice = resp.choices[0]
+            m = choice.message
+            message = {"role": "assistant", "content": m.content}
+            if m.tool_calls:
+                message["tool_calls"] = [
+                    {"id": tc.id, "type": "function",
+                     "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                    for tc in m.tool_calls
+                ]
+            pt = resp.usage.prompt_tokens if resp.usage else 0
+            ct = resp.usage.completion_tokens if resp.usage else 0
+            finish = choice.finish_reason
+        latency = (time.perf_counter() - t0) * 1000
         cost = pt / 1e6 * self.s.price_in_per_m + ct / 1e6 * self.s.price_out_per_m
         self.ledger.add(cost)
 
         out = LLMResponse(message=message, prompt_tokens=pt, completion_tokens=ct, cost_usd=cost,
-                          latency_ms=latency, cached=False, finish_reason=choice.finish_reason)
+                          latency_ms=latency, cached=False, finish_reason=finish)
         if path:
-            path.write_text(json.dumps({"message": message, "prompt_tokens": pt, "completion_tokens": ct,
-                                        "cost_usd": cost, "latency_ms": latency,
-                                        "finish_reason": choice.finish_reason, "model": self.s.model},
-                                       ensure_ascii=False))
+            # Atomic write: concurrent identical requests must never interleave bytes in one cache file.
+            tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps({"message": message, "prompt_tokens": pt, "completion_tokens": ct,
+                                       "cost_usd": cost, "latency_ms": latency,
+                                       "finish_reason": finish, "model": self.s.model},
+                                      ensure_ascii=False))
+            os.replace(tmp, path)
         return out
+
+    def _stream(self, kwargs: dict[str, Any], on_delta: Callable[[str], None]):
+        """Streamed completion: forwards text deltas, reassembles tool calls from their fragments."""
+        stream = self.client.chat.completions.create(**kwargs, stream=True, stream_options={"include_usage": True})
+        content: list[str] = []
+        calls: dict[int, dict[str, Any]] = {}
+        pt = ct = 0
+        finish = None
+        for chunk in stream:
+            if getattr(chunk, "usage", None):
+                pt, ct = chunk.usage.prompt_tokens or 0, chunk.usage.completion_tokens or 0
+            if not chunk.choices:
+                continue
+            ch = chunk.choices[0]
+            finish = ch.finish_reason or finish
+            d = ch.delta
+            if d is None:
+                continue
+            if d.content:
+                content.append(d.content)
+                on_delta(d.content)
+            for tc in d.tool_calls or []:
+                slot = calls.setdefault(tc.index, {"id": "", "type": "function",
+                                                   "function": {"name": "", "arguments": ""}})
+                if tc.id:
+                    slot["id"] = tc.id
+                if tc.function and tc.function.name:
+                    slot["function"]["name"] += tc.function.name
+                if tc.function and tc.function.arguments:
+                    slot["function"]["arguments"] += tc.function.arguments
+        message: dict[str, Any] = {"role": "assistant", "content": "".join(content) or None}
+        if calls:
+            message["tool_calls"] = [calls[i] for i in sorted(calls)]
+        return message, pt, ct, finish

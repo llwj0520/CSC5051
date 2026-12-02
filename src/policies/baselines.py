@@ -19,7 +19,7 @@ class NoRecovery(RecoveryPolicy):
         self._log(ctx, "abort", error=res.error.code.value)
         out = self._raw_error(res.error)
         out.terminate = TerminationReason.ABORTED_ON_ERROR
-        out.final_message = f"Aborted after a tool error: {res.error.message}"
+        out.final_message = f"工具报错，已放弃执行：{res.error.message}"
         return out
 
 
@@ -72,18 +72,18 @@ class BoundedRepair(RecoveryPolicy):
         fp = args_fingerprint(call.name, call.arguments)
         if fp in ctx.state.bad_arg_fps:
             ctx.state.bump("intercepts")
-            return self._fail_fast(ctx, f"the model resubmitted arguments already rejected for {call.name}")
+            return self._fail_fast(ctx, f"模型再次提交了 {call.name} 已被拒绝过的同一组参数")
 
         res = self._exec(ctx, call.name, call.arguments, "model", call.parse_error)
         if res.ok:
             return self._success(ctx, call.name, res.data)
         err = res.error
         if err.code in PERMANENT_CODES:
-            return self._fail_fast(ctx, f"permanent error from {call.name}", err)
+            return self._fail_fast(ctx, f"{call.name} 返回永久性错误", err)
         if err.code in REPAIRABLE_CODES:
             ctx.state.bad_arg_fps.add(fp)
         ctx.state.repair_counts[call.name] += 1
         if ctx.state.repair_counts[call.name] > self.r_max:
-            return self._fail_fast(ctx, f"repair limit ({self.r_max}) reached for {call.name}", err)
+            return self._fail_fast(ctx, f"{call.name} 的修复次数已达上限（{self.r_max}）", err)
         ctx.state.bump("model_feedback")
         return self._typed_error(err, repair_attempts_left=self.r_max - ctx.state.repair_counts[call.name])

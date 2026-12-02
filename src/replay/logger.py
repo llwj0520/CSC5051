@@ -1,19 +1,21 @@
 """JSONL event recorder. One file per run: results/<exp>/traces/<run_id>.jsonl.
 
 Event types: run_start (with full initial DB snapshot), llm_call, tool_attempt (with db_diff), policy_decision,
-terminate, run_end. Secrets are never logged (the API key never enters any event).
+observation (exactly what the policy handed back to the model), terminate, run_end. Secrets are never logged (the API key never enters any event).
 """
 from __future__ import annotations
 
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 class TraceLogger:
-    def __init__(self, path: Path | None, run_id: str):
+    def __init__(self, path: Path | None, run_id: str,
+                 on_event: Callable[[dict[str, Any]], None] | None = None):
         self.path = path
+        self.on_event = on_event  # live consumers (the web playground's SSE stream)
         self.run_id = run_id
         self.events: list[dict[str, Any]] = []
         self._t0 = time.perf_counter()
@@ -29,6 +31,8 @@ class TraceLogger:
         if self._fh:
             self._fh.write(json.dumps(ev, ensure_ascii=False, default=str) + "\n")
             self._fh.flush()
+        if self.on_event:
+            self.on_event(ev)
 
     def close(self) -> None:
         if self._fh:

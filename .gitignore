@@ -7,3 +7,5 @@ runs/
 .pytest_cache/
 results/*_mock/
 .DS_Store
+results/playground/
+results/chat/

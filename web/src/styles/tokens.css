@@ -1,0 +1,42 @@
+/* Design tokens. One accent (ink blue) + three semantic colours used only for dots, rules and text. */
+:root {
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --sunken: #f4f3ef;
+  --line: #e8e6e1;
+  --line-strong: #d6d3cc;
+
+  --text-1: #17171b;
+  --text-2: #5c5c66;
+  --text-3: #8b8b95;
+
+  --accent: #2340d0;
+  --accent-soft: #eef1fd;
+
+  --fault: #c4302b;
+  --fault-soft: #fbeceb;
+  --recover: #b4761a;
+  --recover-soft: #fbf3e6;
+  --ok: #1f7a4d;
+  --ok-soft: #e9f4ee;
+
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-28: 28px;
+  --fs-40: 40px;
+
+  --r-6: 6px;
+  --r-10: 10px;
+  --shadow-pop: 0 12px 32px rgba(23, 23, 27, 0.12), 0 2px 6px rgba(23, 23, 27, 0.06);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 140ms;
+
+  --header-h: 52px;
+}

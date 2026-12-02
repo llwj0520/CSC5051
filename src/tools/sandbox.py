@@ -34,7 +34,9 @@ class Sandbox:
 
     @classmethod
     def create(cls) -> "Sandbox":
-        conn = sqlite3.connect(":memory:")
+        # check_same_thread=False: a chat session's sandbox lives across turns that run on different worker threads
+        # (each session runs one turn at a time, guarded by its lock).
+        conn = sqlite3.connect(":memory:", check_same_thread=False)
         conn.executescript(SCHEMA_PATH.read_text())
         seed_data.seed(conn)
         conn.commit()

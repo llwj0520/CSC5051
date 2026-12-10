@@ -1,0 +1,60 @@
+{
+  "name": "exp3_fault_matrix",
+  "policies": [
+    "B0",
+    "B1",
+    "B2",
+    "B3",
+    "TVR"
+  ],
+  "fault_profiles": [
+    {
+      "name": "single",
+      "fault": "RATE_LIMIT_429",
+      "k": 1
+    },
+    {
+      "name": "single",
+      "fault": "PRE_TIMEOUT",
+      "k": 1
+    },
+    {
+      "name": "single",
+      "fault": "INVALID_ARGS_400"
+    },
+    {
+      "name": "single",
+      "fault": "MALFORMED_RESPONSE",
+      "k": 1
+    },
+    {
+      "name": "single",
+      "fault": "PERMANENT_FORBIDDEN_403"
+    },
+    {
+      "name": "single",
+      "fault": "POST_EXEC_TIMEOUT",
+      "k": 1
+    }
+  ],
+  "seeds": [
+    42
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": null,
+  "task_ids": null,
+  "only_write_tasks": false,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {
+    "max_retries": 6
+  }
+}

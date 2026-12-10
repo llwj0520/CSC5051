@@ -9,3 +9,4 @@ results/*_mock/
 .DS_Store
 results/playground/
 results/chat/
+*.egg-info/

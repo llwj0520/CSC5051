@@ -1,0 +1,34 @@
+{
+  "name": "exp5_ablation",
+  "policies": [
+    "TVR",
+    "TVR-noTriage",
+    "TVR-noVerify",
+    "TVR-noFailFast",
+    "TVR+Idem"
+  ],
+  "fault_profiles": [
+    "mixed_realistic"
+  ],
+  "seeds": [
+    42,
+    1024
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": null,
+  "task_ids": null,
+  "only_write_tasks": false,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {
+    "max_retries": 6
+  }
+}

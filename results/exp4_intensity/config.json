@@ -1,0 +1,56 @@
+{
+  "name": "exp4_intensity",
+  "policies": [
+    "B1",
+    "B2",
+    "B3",
+    "TVR"
+  ],
+  "fault_profiles": [
+    {
+      "name": "mixed_realistic",
+      "p": 0.15,
+      "k": 1
+    },
+    {
+      "name": "mixed_realistic",
+      "p": 0.3,
+      "k": 1
+    },
+    {
+      "name": "mixed_realistic",
+      "p": 0.5,
+      "k": 1
+    },
+    {
+      "name": "mixed_realistic",
+      "p": 0.3,
+      "k": 2
+    },
+    {
+      "name": "mixed_realistic",
+      "p": 0.3,
+      "k": 3
+    }
+  ],
+  "seeds": [
+    42
+  ],
+  "budgets": [
+    [
+      8,
+      10
+    ]
+  ],
+  "tiers": null,
+  "task_ids": null,
+  "only_write_tasks": false,
+  "limit": null,
+  "llm_mode": "openai",
+  "max_concurrency": 4,
+  "benchmark": "benchmarks/ent_recover_bench_60.jsonl",
+  "results_dir": "results",
+  "model": {
+    "max_retries": 6
+  }
+}

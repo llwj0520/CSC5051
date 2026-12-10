@@ -2,7 +2,7 @@
 
     python scripts/summarize_results.py results/exp2_main [--baseline B3 --method TVR]
 
-Plots (matplotlib/seaborn, `pip install -e .[analysis]`) are left for generate_paper_assets (TODO).
+Cross-experiment figures, LaTeX tables and the project-level taxonomy: scripts/generate_paper_assets.py.
 """
 from __future__ import annotations
 

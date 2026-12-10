@@ -2,6 +2,7 @@
 
 Columns: Taxonomy ID | Fault class | Error code | Trigger | Agent-visible symptom | DB state certainty |
          Recoverable? | Best recovery action | Typical baseline failure mode (observed) | Representative run_id
+Observed columns count only runs where that fault type was the only one injected.
 """
 from __future__ import annotations
 
@@ -57,26 +58,52 @@ def failure_mode(r: dict[str, Any]) -> str | None:
     return "WRONG_ANSWER"
 
 
-def build_taxonomy(records: list[dict[str, Any]], baselines: tuple[str, ...] = ("B0", "B1", "B2", "B3")
-                   ) -> list[dict[str, str]]:
+def build_taxonomy(records: list[dict[str, Any]], baselines: tuple[str, ...] = ("B1", "B2", "B3"),
+                   method: str = "TVR") -> list[dict[str, str]]:
+    """Attribute an outcome to a fault type only when it was the sole fault type injected in that run, so a 403 run
+    that also hit a 429 does not blur either row. Column 9 lists the most common baseline failure modes; the
+    representative run_id is a run showing the most common one (falls back to a run of the method). B0 is left out
+    by default: it aborts on every error, which says nothing about the fault."""
     modes: dict[str, Counter] = defaultdict(Counter)
-    example: dict[str, str] = {}
+    seen: set[str] = set()
+    examples: dict[tuple[str, str], str] = {}
+    method_run: dict[str, str] = {}
     for r in records:
+        faults = set(r.get("faults_injected", []))
+        if len(faults) != 1:
+            continue
+        (f,) = faults
+        seen.add(f)
         mode = failure_mode(r)
-        for f in set(r.get("faults_injected", [])):
-            if r["policy"] in baselines and mode:
-                modes[f][f"{r['policy']}:{mode}"] += 1
-                example.setdefault(f, r["run_id"])
-            elif f not in example and r["policy"] == "TVR":
-                example.setdefault(f + "#tvr", r["run_id"])
+        if r["policy"] in baselines and mode:
+            key = f"{r['policy']}:{mode}"
+            modes[f][key] += 1
+            examples.setdefault((f, key), r["run_id"])
+        elif r["policy"] == method:
+            method_run.setdefault(f, r["run_id"])
     rows = []
     for ft, (tid, cls, code, trig, symptom, certainty, recov, action) in STATIC.items():
-        top = ", ".join(f"{k} x{v}" for k, v in modes[ft.value].most_common(3)) or "(no failures observed)"
+        top = modes[ft.value].most_common(3)
+        observed = (", ".join(f"{k} x{v}" for k, v in top) or "(no baseline failures observed)") if ft.value in seen \
+            else "(not injected; raised by the sandbox's real business rules)"
+        rep = examples.get((ft.value, top[0][0])) if top else method_run.get(ft.value)
         rows.append({"Taxonomy ID": tid, "Fault class": cls, "Error code": code, "Trigger": trig,
                      "Agent-visible symptom": symptom, "DB state certainty": certainty, "Recoverable": recov,
-                     "Best recovery action": action, "Baseline failure modes (observed)": top,
-                     "Representative run_id": example.get(ft.value) or example.get(ft.value + "#tvr", "-")})
+                     "Best recovery action": action, "Baseline failure modes (observed)": observed,
+                     "Representative run_id": rep or "-"})
     return rows
+
+
+def method_outcomes(records: list[dict[str, Any]], method: str = "TVR") -> dict[str, tuple[int, int]]:
+    """(successes, runs) of the method per fault type, over runs where that was the only fault type injected."""
+    out: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for r in records:
+        faults = set(r.get("faults_injected", []))
+        if r["policy"] == method and len(faults) == 1:
+            (f,) = faults
+            out[f][0] += bool(r["success"])
+            out[f][1] += 1
+    return {k: (v[0], v[1]) for k, v in out.items()}
 
 
 def to_markdown(rows: list[dict[str, str]]) -> str:

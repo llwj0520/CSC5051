@@ -53,3 +53,38 @@ def test_budgets_are_never_exceeded(tasks, policy, budget):
     for tid in ("T3-01", "T5-01"):
         _, acct, _, _ = run(tasks[tid], policy, {"name": "mixed_realistic", "p": 0.6, "k": 2}, budget)
         assert acct.llm_used <= budget[0] and acct.tool_used <= budget[1]
+
+
+@pytest.mark.parametrize("policy", ["B3", "TVR"])
+def test_adding_compliance_ack_is_a_repair_not_a_resubmission(tasks, policy):
+    """Regression (exp2, 2026-12-08): the guard used the injector's fingerprint, which ignores compliance_ack, so the
+    model's correct repair of a strict-gateway 400 was blocked as 'the same rejected arguments' and fail-fasted."""
+    from src.core.types import ToolCall
+    sb, _, _, ctx = make_env(build_profile({"name": "single", "fault": "INVALID_ARGS_400"}), task_id="T3-01")
+    pol = make_policy(policy)
+    args = next(s["args"] for s in tasks["T3-01"]["reference_plan"] if s["tool"] == "submit_reimbursement")
+    first = pol.handle_call(ctx, ToolCall("c1", "submit_reimbursement", "", dict(args)))
+    assert first.observation["ok"] is False and first.terminate is None
+    fixed = pol.handle_call(ctx, ToolCall("c2", "submit_reimbursement", "", {**args, "compliance_ack": True}))
+    assert fixed.terminate is None and fixed.observation["ok"] is True
+    assert len(sb.query("SELECT * FROM reimbursements")) == 1
+
+
+@pytest.mark.parametrize("policy", ["B3", "TVR"])
+def test_identical_rejected_args_still_fail_fast(tasks, policy):
+    from src.core.types import ToolCall
+    _, _, _, ctx = make_env(build_profile({"name": "single", "fault": "INVALID_ARGS_400"}), task_id="T3-01")
+    pol = make_policy(policy)
+    args = next(s["args"] for s in tasks["T3-01"]["reference_plan"] if s["tool"] == "submit_reimbursement")
+    pol.handle_call(ctx, ToolCall("c1", "submit_reimbursement", "", dict(args)))
+    again = pol.handle_call(ctx, ToolCall("c2", "submit_reimbursement", "", dict(args)))
+    assert again.terminate == TerminationReason.FAIL_FAST
+
+
+def test_tvr_hands_persistent_transient_fault_to_model(tasks):
+    """D24: after retry_cap direct retries TVR falls back to typed feedback instead of fail-fasting, so a burst of
+    k=3 consecutive 429s (one longer than the direct-retry budget) is still recovered."""
+    sb, acct, ctx, out = run(tasks["T1-01"], "TVR", {"name": "single", "fault": "RATE_LIMIT_429", "k": 3})
+    assert out.termination == TerminationReason.COMPLETED
+    assert ctx.state.recovery["direct_retries"] == 2 and ctx.state.recovery["model_feedback"] >= 1
+    assert ctx.state.fail_fast_reason is None

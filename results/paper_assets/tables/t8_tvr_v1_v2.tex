@@ -1,0 +1,19 @@
+% Table 8 - TVR-v1 (stop after direct retries) vs TVR (hand the error to the model), same runs
+\begin{tabular}{lrrrrrr}
+\toprule
+Experiment & Variant & Runs & v1 TSR \% & v2 TSR \% & Gained & Lost \\
+\midrule
+exp1\_clean & TVR & 60 & 100.0 & 100.0 & 0 & 0 \\
+exp2\_main & TVR & 180 & 90.0 & 90.0 & 0 & 0 \\
+exp3\_fault\_matrix & TVR & 360 & 91.4 & 91.4 & 0 & 0 \\
+exp4\_intensity & TVR & 300 & 50.3 & 61.7 & 37 & 3 \\
+exp5\_ablation & TVR & 120 & 89.2 & 89.2 & 0 & 0 \\
+exp5\_ablation & TVR-noVerify & 120 & 88.3 & 88.3 & 0 & 0 \\
+exp5\_ablation & TVR+Idem & 120 & 89.2 & 89.2 & 0 & 0 \\
+exp5b\_ablation\_write & TVR & 60 & 50.0 & 50.0 & 0 & 0 \\
+exp5b\_ablation\_write & TVR-noVerify & 60 & 50.0 & 50.0 & 0 & 0 \\
+exp5b\_ablation\_write & TVR+Idem & 60 & 50.0 & 50.0 & 0 & 0 \\
+exp6\_side\_effects & TVR & 60 & 50.0 & 50.0 & 0 & 0 \\
+exp7\_budget & TVR & 180 & 86.7 & 86.7 & 0 & 0 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,6 @@
+policy,fault_profile,TSR,RR,DAR,USER
+B0,mixed_realistic,0.3667,0.0000,0.0000,0.0056
+B1,mixed_realistic,0.8111,0.7080,0.1667,0.1000
+B2,mixed_realistic,0.8556,0.7788,0.0000,0.0222
+B3,mixed_realistic,0.8556,0.7788,0.0000,0.0222
+TVR,mixed_realistic,0.9000,0.8496,0.0000,0.0167

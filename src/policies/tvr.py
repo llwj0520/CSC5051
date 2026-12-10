@@ -6,7 +6,8 @@ Components (each can be switched off for the ablation in exp5):
                   channel B - 400/404/422 -> typed feedback to the model (<= repair_cap) + block resubmitted bad args
   M2 verify     : timeout / 500 on a MUTATING tool = state unknown. Call query_operation_records first (+1 B_tool),
                   reconcile if the write already landed, otherwise retry the write once.
-  M3 fail-fast  : stop on 403/501, when the tool/LLM budget cannot finish a repair loop, or when retries are exhausted.
+  M3 fail-fast  : stop on 403/501, when the tool/LLM budget cannot finish a repair loop, or when a write's outcome
+                  cannot be verified. Exhausted transient retries are NOT a stop reason: they fall back to channel B.
   M4 idempotency: (off by default) attach request_id = sha1(task|tool|business keys) to every write.
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ import hashlib
 import json
 from typing import Any
 
-from src.core.state import args_fingerprint
+from src.core.state import repair_fingerprint
 from src.core.types import ExecResult, ToolCall, ToolKind
 from src.faults.exceptions import (
     PERMANENT_CODES,
@@ -62,7 +63,7 @@ class TVRPolicy(RecoveryPolicy):
     # ------------------------------------------------------------------ entry
     def handle_call(self, ctx: PolicyContext, call: ToolCall) -> PolicyOutcome:
         args = self.prepare_args(ctx, call)
-        fp = args_fingerprint(call.name, args)
+        fp = repair_fingerprint(call.name, args)
         if self.m1 and fp in ctx.state.bad_arg_fps:
             ctx.state.bump("intercepts")
             return self._fail_fast(ctx, f"模型再次提交了 {call.name} 已被拒绝过的同一组参数")
@@ -95,8 +96,9 @@ class TVRPolicy(RecoveryPolicy):
                     self._log(ctx, "direct_retry", tool=call.name, n=direct_retries)
                     res = self._exec(ctx, call.name, args, "direct_retry", call.parse_error)
                     continue
-                if self.m3:
-                    return self._fail_fast(ctx, f"{call.name} 的瞬时故障在重试 {self.retry_cap} 次后仍未恢复", err)
+                # Direct retries exhausted. A transient fault is still not a permanent one: hand the typed error to the
+                # model (it can call again once the burst clears, re-plan, or stop) instead of fail-fasting.
+                # TVR-v1 stopped here; exp4 showed it gave up just before bursty faults cleared (D24).
                 return self._feedback(ctx, err)
 
             if cls == REPAIRABLE and self.m1:

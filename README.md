@@ -97,6 +97,9 @@ model tool_call ─▶ policy.handle_call ─▶ executor.execute
 
 ## 待办（框架之外）
 
-- `PARTIAL_EXECUTION` 的恢复语义（补偿或续做工具），见 DECISIONS D8
-- `scripts/generate_paper_assets.py`：matplotlib 图（热力图、帕累托、消融）
-- 用真实模型跑 exp1–exp7，并写 `EXPERIMENTS.md`
+- `PARTIAL_EXECUTION` 的恢复语义（补偿或续做工具），见 DECISIONS D8；报告中作为局限性说明
+- 英文报告（`report/`，需课程 Overleaf 模板）和海报（`poster/`，需课程海报模板）
+
+已完成：exp1–exp7 及 exp5b 的真实实验（6,120 次运行），结果与解读见 [EXPERIMENTS.md](EXPERIMENTS.md)。
+图表一键重算：`.venv/bin/pip install -e ".[analysis]" && .venv/bin/python scripts/generate_paper_assets.py`
+（输出到 `results/paper_assets/` 和 `results/Failure_Taxonomy.md`）。

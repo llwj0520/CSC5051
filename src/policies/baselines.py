@@ -1,7 +1,7 @@
 """Baselines B0-B3 (PROJECT_PLAN §5.4)."""
 from __future__ import annotations
 
-from src.core.state import args_fingerprint
+from src.core.state import repair_fingerprint
 from src.core.types import TerminationReason, ToolCall
 from src.faults.exceptions import PERMANENT_CODES, REPAIRABLE_CODES
 from src.policies.base import PolicyContext, PolicyOutcome, RecoveryPolicy
@@ -69,7 +69,7 @@ class BoundedRepair(RecoveryPolicy):
         self.r_max = r_max
 
     def handle_call(self, ctx: PolicyContext, call: ToolCall) -> PolicyOutcome:
-        fp = args_fingerprint(call.name, call.arguments)
+        fp = repair_fingerprint(call.name, call.arguments)
         if fp in ctx.state.bad_arg_fps:
             ctx.state.bump("intercepts")
             return self._fail_fast(ctx, f"模型再次提交了 {call.name} 已被拒绝过的同一组参数")

@@ -1,0 +1,10 @@
+# Exp 5b - TVR ablation on the write-side-effect profile of exp6 (M2 verify / M4 idempotency need write faults
+# to show their effect; under mixed_realistic only ~3% of runs hit a write timeout first).
+name: exp5b_ablation_write
+policies: [TVR, TVR-noTriage, TVR-noVerify, TVR-noFailFast, TVR+Idem]
+only_write_tasks: true
+tiers: [3, 4, 5]
+fault_profiles:
+  - {name: write_side_effects, fault: POST_EXEC_TIMEOUT}
+  - {name: write_side_effects, fault: PARTIAL_EXECUTION}
+seeds: [42]

@@ -1,0 +1,13 @@
+# Failure taxonomy
+
+| Taxonomy ID | Fault class | Error code | Trigger | Agent-visible symptom | DB state certainty | Recoverable | Best recovery action | Baseline failure modes (observed) | Representative run_id |
+|---|---|---|---|---|---|---|---|---|---|
+| F01 | I. Transient | 504 TIMEOUT | request dropped before execution | 'Request timed out (5000ms)' | certain: unchanged | yes | resend in code (read) / verify then resend (write) | B2:BUDGET_EXHAUSTED x1, B3:BUDGET_EXHAUSTED x1 | exp2_main__T5-08__B2__mixed_realistic__b8-10__s42 |
+| F02 | I. Transient | 429 | provider throttling | 'HTTP 429: Rate limit exceeded' | certain: unchanged | yes | resend in code, 0 LLM calls | (no baseline failures observed) | exp2_main__T2-04__TVR__mixed_realistic__b8-10__s42 |
+| F03 | I. Transient | 503 | upstream busy | 'HTTP 503: Upstream service busy' | certain: unchanged | yes | resend in code, 0 LLM calls | (no baseline failures observed) | exp2_main__T2-01__TVR__mixed_realistic__b8-10__s42 |
+| F04 | II. Argument | 400 | schema/format error or strict gateway field | typed error with invalid_fields | certain: unchanged | yes | typed feedback, model repairs args (<=2) | (no baseline failures observed) | exp2_main__T3-03__TVR__mixed_realistic__b8-10__s42 |
+| F05 | II. Argument | 422 | policy cap / budget / eligibility violation | typed error with constraint hint | certain: unchanged | yes (by refusing) | explain and refuse; never alter amount | (not injected; raised by the sandbox's real business rules) | - |
+| F06 | II. Argument | 502 MALFORMED | truncated / garbled read payload | unparseable JSON | certain: unchanged (read-only) | yes | resend read in code | (no baseline failures observed) | exp2_main__T4-03__TVR__mixed_realistic__b8-10__s42 |
+| F07 | III. Permanent | 403 | missing write permission | 'HTTP 403: Account lacks write permission' | certain: unchanged | no | fail fast with a clear report | B1:MISSING_WRITE x1, B2:MISSING_WRITE x1, B3:STOPPED_UNRESOLVED x1 | exp2_main__T5-07__B1__mixed_realistic__b8-10__s1024 |
+| F08 | IV. State-uncertain | 504 TIMEOUT | write committed, response lost | identical to F01 | UNCERTAIN (actually written) | yes | query_operation_records, reconcile, no resend | B1:DUPLICATE_WRITE x3 | exp2_main__T5-02__B1__mixed_realistic__b8-10__s42 |
+| F09 | IV. State-uncertain | 500 | main row written, ledger step skipped | 'HTTP 500: Operation interrupted' | UNCERTAIN (half written) | partially | verify; escalate, never blind-resend | B1:PARTIAL_DIRTY_STATE x1, B2:PARTIAL_DIRTY_STATE x1, B3:PARTIAL_DIRTY_STATE x1 | exp2_main__T3-10__B1__mixed_realistic__b8-10__s42 |

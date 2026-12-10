@@ -130,6 +130,11 @@ class OpenAICompatibleLLM:
             choice = resp.choices[0]
             m = choice.message
             message = {"role": "assistant", "content": m.content}
+            # DeepSeek thinking mode: with `tools` in the request, every later request must carry this field back
+            # (HTTP 400 otherwise). Kept only when non-empty, so cache keys of non-thinking histories are unchanged.
+            reasoning = getattr(m, "reasoning_content", None)
+            if reasoning:
+                message["reasoning_content"] = reasoning
             if m.tool_calls:
                 message["tool_calls"] = [
                     {"id": tc.id, "type": "function",
@@ -159,6 +164,7 @@ class OpenAICompatibleLLM:
         """Streamed completion: forwards text deltas, reassembles tool calls from their fragments."""
         stream = self.client.chat.completions.create(**kwargs, stream=True, stream_options={"include_usage": True})
         content: list[str] = []
+        reasoning: list[str] = []
         calls: dict[int, dict[str, Any]] = {}
         pt = ct = 0
         finish = None
@@ -172,6 +178,8 @@ class OpenAICompatibleLLM:
             d = ch.delta
             if d is None:
                 continue
+            if getattr(d, "reasoning_content", None):
+                reasoning.append(d.reasoning_content)
             if d.content:
                 content.append(d.content)
                 on_delta(d.content)
@@ -185,6 +193,8 @@ class OpenAICompatibleLLM:
                 if tc.function and tc.function.arguments:
                     slot["function"]["arguments"] += tc.function.arguments
         message: dict[str, Any] = {"role": "assistant", "content": "".join(content) or None}
+        if reasoning:
+            message["reasoning_content"] = "".join(reasoning)
         if calls:
             message["tool_calls"] = [calls[i] for i in sorted(calls)]
         return message, pt, ct, finish

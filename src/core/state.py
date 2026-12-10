@@ -19,7 +19,15 @@ def canonical_args(args: dict[str, Any] | None, exclude: tuple[str, ...] = NON_B
 
 
 def args_fingerprint(tool: str, args: dict[str, Any] | None) -> str:
+    """Identity of a *logical* call (fault injector): a retry that only adds request_id / compliance_ack is the same call."""
     return hashlib.sha1(f"{tool}|{canonical_args(args)}".encode()).hexdigest()
+
+
+def repair_fingerprint(tool: str, args: dict[str, Any] | None) -> str:
+    """Identity used by the "same rejected arguments again" guard (B3, TVR). Unlike args_fingerprint it keeps
+    compliance_ack: adding it is exactly the repair a strict-gateway 400 asks for. request_id is still ignored,
+    since TVR+Idem injects it itself and changing it alone repairs nothing."""
+    return hashlib.sha1(f"{tool}|{canonical_args(args, exclude=('request_id',))}".encode()).hexdigest()
 
 
 @dataclass

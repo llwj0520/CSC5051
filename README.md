@@ -1,105 +1,215 @@
-# SafeOps-Agent — Triage-and-Verify Recovery (TVR)
+# TVR: Triage-and-Verify Recovery for Tool-Using LLM Agents
 
-CSC6203 选题 A4（改编自 Stanford CS329Z）：不用任何智能体框架，只用 chat-completion API + 手写代码，
-构建带恢复机制的最小企业办公智能体，并在受控工具故障（超时、限流、非法参数、403、写后超时…）下
-比较 `B0 无恢复 / B1 简单重试 / B2 带类型错误反馈 / B3 有界修复 / TVR 分诊+查账`。设计规范见 `PROJECT_PLAN(1).md`，实现期决策见 `DECISIONS.md`。
+**A minimal, framework-free fault-tolerant agent, a 60-task benchmark with controlled tool faults, and a harness that
+measures recovery, cost and side effects.**
 
-## 快速开始
+CSC6203 (Large Language Models, CUHK-SZ) course project, topic A4, adapted from Stanford CS329Z.
+[Results write-up (Chinese)](EXPERIMENTS.md) · [Failure taxonomy](results/Failure_Taxonomy.md) ·
+[Figures and tables](results/paper_assets/tables.md) · [中文说明](README_zh.md)
+
+<p align="center">
+  <img src="assets/tvr_overview.png" alt="TVR overview: (a) a write timeout hides whether the write happened; (b) TVR triages the error, verifies before re-writing, and fails fast; (c) main result" width="100%">
+</p>
+
+**(a)** When a write tool times out, the agent cannot tell whether the write happened, and retrying blindly can charge
+twice. **(b)** TVR sits between the LLM and its tools. It routes each error by type and tool kind (M1), checks the
+records before re-sending a write whose outcome is unknown (M2), and stops early on errors that cannot be fixed (M3).
+**(c)** Under the same model and budget, TVR has the highest task success, the fewest tokens per success and no
+duplicate writes.
+
+## TL;DR
+
+- **Problem.** Tool calls fail: rate limits, timeouts, bad arguments, missing permissions. Simple recovery either
+  retries blindly (duplicate charges when a timed-out write had in fact landed) or hands every error to the LLM
+  (more LLM calls, more budget overruns).
+- **Method.** TVR is a recovery policy of about 160 lines between the LLM and the tools, with no agent framework:
+  - **M1 Triage:** transient errors are retried in code without spending an LLM call. Fixable errors go to the LLM as
+    typed feedback.
+  - **M2 Verify:** a write that times out is checked with a read-only record query before anything is re-sent.
+  - **M3 Fail fast:** the agent stops on permanent errors, or when the budget cannot finish a repair.
+- **Result.** On EntRecover-Bench-60 (60 Chinese enterprise-office tasks) with realistic mixed faults, using
+  DeepSeek `deepseek-flash`, the same budget for every policy and 180 runs per policy:
+
+  | | TVR | B1 retry | B2 typed feedback | B3 bounded repair |
+  |---|---|---|---|---|
+  | Task success | **90.0%** | 81.1% | 85.6% | 85.6% |
+  | Tokens per success | **9.8k** | 11.2k | 14.9k | 14.5k |
+  | Duplicate writes (write tasks) | **0** | 16.7% | 0 | 0 |
+  | Budget exhausted | **1.1%** | 6.1% | 10.0% | 8.3% |
+
+  Paired over the same task and seed, TVR wins 17:1 against B1 and 10:2 against B2 and B3 (exact sign test,
+  p < 0.001 and p = 0.039).
+
+## Quickstart
+
+Requires Python 3.11 or newer.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install "openai>=1.50" "pydantic>=2.9" pyyaml python-dotenv pytest   # 或 uv sync
-cp .env.example .env    # 填 LM_BASE_URL / LM_API_KEY / LM_MODEL（当前用 DeepSeek 官方：https://api.deepseek.com + deepseek-flash）
-.venv/bin/python -m src.harness.builder                     # 生成 benchmarks/ent_recover_bench_60.jsonl
-.venv/bin/python -m pytest -q                               # 单元测试（离线）
+git clone https://github.com/llwj0520/CSC5051.git
+cd CSC5051
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-离线验证整条管线（0 API 成本，结果写到 `results/<exp>_mock/`，不能用于报告）：
+### 1. See TVR at work, offline (no API key, zero cost)
 
 ```bash
-.venv/bin/python scripts/run_experiment.py configs/experiments/exp6_side_effects.yaml --mock
+python scripts/demo.py
 ```
 
-真实实验（读取 `.env`，支持断点续跑）：
+This runs one task twice: submit a 320 CNY expense claim, with a timeout injected *after* the write has landed. It
+runs once with simple retry (B1) and once with TVR. A scripted mock LLM replays the task's reference plan, so the run
+needs no network:
+
+```text
+=== B1 ===
+  model calls    submit_reimbursement  -> ERROR 504 TIMEOUT  [+1 row]   <- hidden from the agent: the write DID land
+    [B1] retry #1 in code (no LLM call)
+  retry (code)   submit_reimbursement  -> ok  [+1 row]
+=== TVR ===
+  model calls    submit_reimbursement  -> ERROR 504 TIMEOUT  [+1 row]   <- hidden from the agent: the write DID land
+    [TVR] triage: TIMEOUT on this tool -> UNCERTAIN_WRITE
+    [TVR] verify: query the operation records before retrying
+  verify (TVR)   query_operation_records  -> ok
+    [TVR] reconcile: the record exists, so do not submit again
+
+policy  judge  rows written  duplicates  LLM calls  tool calls
+B1      FAIL   2             1           3          3
+TVR     PASS   1             0           3          3
+```
+
+### 2. Use a real model
+
+Any OpenAI-compatible chat-completions endpoint works:
 
 ```bash
-.venv/bin/python scripts/run_experiment.py configs/experiments/exp2_main.yaml
-.venv/bin/python scripts/summarize_results.py results/exp2_main
-.venv/bin/python -m src.replay.replayer results/exp2_main/traces/<run_id>.jsonl --db
+cp .env.example .env    # set LM_BASE_URL, LM_API_KEY, LM_MODEL (default: DeepSeek, https://api.deepseek.com)
+python scripts/demo.py --real
+python scripts/demo.py --real --task T3-01 --fault INVALID_ARGS_400 --policies B1 B2 B3 TVR
 ```
 
-## 前端（Phase 6）
-
-```bash
-.venv/bin/pip install fastapi uvicorn                 # 后端依赖（pyproject 的 web extra）
-cd web && npm install && npm run build && cd ..       # 构建前端到 web/dist
-.venv/bin/uvicorn src.api.server:app --port 8000      # 打开 http://localhost:8000
-```
-
-开发时可以 `cd web && npm run dev`（:5173，自动把 `/api` 代理到 :8000）。界面是浅色编辑风：一种强调色（墨蓝），只有故障（红）、恢复（琥珀）、成功（绿）三处用颜色，不用 emoji。
-
-**对话**（`#/chat`）——像 Codex 一样直接用中文提需求，agent 用真实模型（DeepSeek，流式输出）多轮对话并真正写入业务数据库。每条回答 = 一行状态（策略 · 轮数 · 工具次数 · token · 耗时）+ 步骤轨道（出故障的轮次自动展开恢复链）+ 正文回复。输入框下的胶囊可选策略、模型、预算，并对下一条消息注入故障；左侧示例题就是 60 道基准题，原文发送会自动判分；「业务数据」抽屉显示本对话数据库的变化（新增行、预算增减、重复行标红）。
-
-**实验**（`#/exp`）——总览页顶部是一句由数据算出的结论，下面是「策略 × 故障场景」矩阵（成功率、重复扣款 / 副作用率、每次成功的 token，每列最优标一个点）；点格子进入该组运行列表，再点进单次运行。实验按「当前（中文题 · DeepSeek）/ 历史（英文题 · 百炼）/ Mock」分组。
-
-**单次运行**分层展示，从结论到细节：
-
-| 层 | 内容 |
+| Option | Values |
 |---|---|
-| L0 结论 | 一句话说明发生了什么、判定结果与失败原因、LLM / 工具 / token / 耗时、数据库净变化 |
-| L1 过程带 | 整个运行的一条横带：每轮一段、每步一个刻度（红 = 故障，琥珀 = 恢复步骤），下方是两条预算消耗线；点刻度跳到对应步骤 |
-| L2 步骤轨道 | 每轮模型推理一行；正常轮次收起，出故障的轮次自动展开 |
-| L3 恢复链 | 故障 → 分诊 → 查账 / 重试 / 止损 → 交回模型的内容（原始报错、类型化报错或查账回执），并标出"其实已写入"的幕后真相 |
-| L4 检查器 | 点任意一步，右侧抽屉显示参数、返回 / 报错 JSON、该步的数据库变化 |
+| `--task` | `T1-01` … `T5-12`: tiers 1–5, 12 tasks each, listed in [benchmarks/ent_recover_bench_60.jsonl](benchmarks/ent_recover_bench_60.jsonl) |
+| `--fault` | `none`, `RATE_LIMIT_429`, `SERVICE_UNAVAILABLE_503`, `PRE_TIMEOUT`, `MALFORMED_RESPONSE`, `INVALID_ARGS_400`, `BUSINESS_RULE_422`, `PERMANENT_FORBIDDEN_403`, `POST_EXEC_TIMEOUT`, `PARTIAL_EXECUTION` |
+| `--policies` | `B0` `B1` `B2` `B3` `TVR`, and the ablations `TVR-noTriage` `TVR-noVerify` `TVR-noFailFast` `TVR+Idem` |
+| `--budget` | LLM-call and tool-call caps, default `8 10` |
 
-另有「结构图」视图（三泳道流程图：模型 / 模型发起的工具调用 / 恢复策略）、逐步回放，以及「对比」：同题同故障下两个策略按轮次对齐并排，标出"从这里开始不同"。
+`LM_BUDGET_USD` in `.env` puts a hard cap on spending. LLM responses are cached on disk in `.lm_cache/`, so
+re-running the same task costs nothing.
 
-## 当前结果（中文题 · DeepSeek `deepseek-flash`）
+### 3. Use TVR with your own tools
 
-| 场景 | B0 | B1 | B2 | B3 | TVR |
-|---|---|---|---|---|---|
-| exp1 无故障：成功率 | 100% | 100% | 100% | 100% | 100% |
-| exp6 写后超时：成功率 | 0% | 60.0% | 96.7% | 96.7% | 96.7% |
-| exp6 写后超时：重复扣款率 | 0 | 13.3% | 0 | 0 | 0 |
-| exp6 写后超时：token / 成功 | — | 27.3k | 20.5k | 20.9k | 16.3k |
-| exp6 半执行：成功率 | 0% | 0% | 0% | 0% | 0% |
+TVR needs three things from a tool:
 
-旧的英文题 + 百炼 `deepseek-v4.1-flash-1017` 结果保留在 `results/*__bailian_en/`，不与上表混用。exp2–exp5、exp7 尚未用真实模型运行。
+- **Its kind**, read-only or mutating.
+- **Typed errors**, so that triage can tell a 429 from a 403.
+- **For writes, a way to check whether the write already happened.**
 
-## 目录
+The example below is how the benchmark declares its expense tool:
 
-```
-benchmarks/   schema.sql（6 表）· seed_data.py · ent_recover_bench_60.jsonl（builder 生成）
-configs/      default.yaml（B_llm=8, B_tool=10）· experiments/exp1..exp7
-src/core/     types · budget（双预算）· state · llm_client（OpenAI 兼容 + 缓存 + USD 上限）· mock_llm · agent_loop
-src/tools/    sandbox（克隆/快照/diff）· registry（pydantic 校验 + JSON schema）· executor（唯一执行入口）· enterprise_tools（7 个工具）
-src/faults/   exceptions（9 种故障 + 错误码）· injector（前置/后置钩子、确定性抽签）· profiles
-src/policies/ base · baselines（B0–B3）· tvr（M1 分诊 / M2 查账 / M3 止损 / M4 幂等键，可单独开关）
-src/harness/  builder · judge（状态 diff 判分）· runner（网格 + 断点续跑 + 并发）· metrics（12 指标 + bootstrap）· taxonomy
-src/replay/   logger（每 run 一个 JSONL，可挂实时回调）· replayer（零 API 离线回放）
-src/api/      server（FastAPI：实验/轨迹只读接口 + 实时演练 SSE + 工作台多轮对话流式接口，并托管 web/dist）
-src/chat/     session（工作台会话：持久沙箱 + 多轮历史 + 每轮独立预算/故障 + 基准题自动判分）
-web/          React + TypeScript 前端（对话 / 实验；trace/ 为分层轨迹组件，ui/ 为基础组件，styles/ 为设计变量）
-scripts/      run_experiment · run_all_experiments · summarize_results
-tests/        39 个离线测试（含 Phase 4 验收：写后超时下 B1 写 2 条、TVR 查账后只写 1 条；预算绝不超支）
+```python
+from src.core.types import ToolKind
+from src.tools.registry import ToolSpec
+
+def verify_reimbursement(args):
+    """TVR-M2: which records to query, and how to recognise this write among them."""
+    query = {"record_type": "reimbursement", "employee_id": args["employee_id"]}
+    match = lambda rec: rec["invoice_no"] == args["invoice_no"] and abs(rec["amount"] - args["amount"]) < 0.005
+    return query, match
+
+registry.register(ToolSpec(
+    "submit_reimbursement", ToolKind.MUTATING, "Create an expense claim and charge the department budget.",
+    ReimbursementArgs, submit_reimbursement,            # pydantic args model, implementation
+    business_keys=("employee_id", "invoice_no", "amount"),
+    verify=verify_reimbursement,
+))
 ```
 
-## 一次工具调用的路径
+To plug in your own tools, follow these steps:
 
+1. Raise the error classes in [src/faults/exceptions.py](src/faults/exceptions.py) from your tools, for example
+   `RateLimitError`, `ToolTimeoutError`, `InvalidArgsError` or `PermissionDeniedError`.
+2. Provide a read-only `query_operation_records` tool. M2 calls it to check whether a write landed.
+3. Pass `make_policy("TVR")` to `AgentRunner`. [src/harness/runner.py](src/harness/runner.py) (`run_single`) shows the
+   full wiring: sandbox, budget, executor, policy and agent loop.
+
+The policy itself is in [src/policies/tvr.py](src/policies/tvr.py).
+
+## Reproduce the experiments
+
+All 6,120 runs behind the paper are already in `results/`: one JSONL trace per run plus a `runs.jsonl` per
+experiment. You can rebuild every figure and table from them without calling any API:
+
+```bash
+pip install -e ".[analysis]"
+python scripts/generate_paper_assets.py     # -> results/paper_assets/ and results/Failure_Taxonomy.md
 ```
-model tool_call ─▶ policy.handle_call ─▶ executor.execute
-                                          ├ charge B_tool（重试、查账同样扣）
-                                          ├ pydantic 校验（400）
-                                          ├ injector 前置钩子（429/503/超时/403/严格网关）
-                                          ├ 真实 SQLite 工具
-                                          └ injector 后置钩子（写后超时 / 半执行 / 返回截断）
-              ◀─ 观测（成功 / 原始报错 / 类型化报错 / 对账回执 / 止损）
+
+To run an experiment again, or run it on another model, change `.env` and run:
+
+```bash
+python scripts/run_experiment.py configs/experiments/exp2_main.yaml            # resumes if interrupted
+python scripts/run_experiment.py configs/experiments/exp6_side_effects.yaml --mock --limit 5   # offline pipeline check
+python -m src.replay.replayer results/exp6_side_effects/traces/exp6_side_effects__T3-01__TVR__write_side_effects_POST_EXEC_TIMEOUT_k1__b8-10__s42.jsonl --db
 ```
 
-## 待办（框架之外）
+| Experiment | Question | Runs | Key finding |
+|---|---|---|---|
+| exp1 clean | Does recovery cost anything when nothing fails? | 300 | All policies reach 100% at identical cost. |
+| exp2 main | Mixed realistic faults, 3 seeds | 900 | TVR is best on success, tokens and budget overruns (table above). |
+| exp3 fault matrix | One fault type at a time | 1,800 | TVR matches the best baseline on every fault type except 400 (97% vs 100%, one run). On transient faults it is as cheap as B1: 3.07 LLM calls vs about 4.05 for B2/B3. |
+| exp4 intensity | Fault rate p and burst length k | 1,200 | TVR ties B1 on success (10:8 paired) with fewer budget overruns at every setting and no duplicates. It beats B2 31:2 and B3 62:3. |
+| exp5 / 5b ablation | Which module matters? | 900 | Without triage, success drops 5.8 pp and tokens rise 35%. Without verification, tokens rise 15%. |
+| exp6 side effects | A timeout after a write lands | 300 | B1 succeeds on 47% of tasks and charges twice on 40%. TVR succeeds on 100% with no duplicates, using 22% fewer tokens than B2/B3. |
+| exp7 budget | Tight, default and loose budgets | 720 | TVR reaches 75.0 / 91.7 / 93.3%. It is highest at the default and loose budgets and 1.7 pp below B1 at the tightest. Paired over all budgets it wins 14:2 against B1, 8:1 against B2 and 7:0 against B3. |
 
-- `PARTIAL_EXECUTION` 的恢复语义（补偿或续做工具），见 DECISIONS D8；报告中作为局限性说明
-- 英文报告（`report/`，需课程 Overleaf 模板）和海报（`poster/`，需课程海报模板）
+Total spend for every real run was 5.4k API calls, about 18M input and 1M output tokens: roughly US$3–7 at DeepSeek
+prices.
 
-已完成：exp1–exp7 及 exp5b 的真实实验（6,120 次运行），结果与解读见 [EXPERIMENTS.md](EXPERIMENTS.md)。
-图表一键重算：`.venv/bin/pip install -e ".[analysis]" && .venv/bin/python scripts/generate_paper_assets.py`
-（输出到 `results/paper_assets/` 和 `results/Failure_Taxonomy.md`）。
+## Web UI
+
+The web UI has a chat workbench, where you talk to the agent, inject faults and watch the recovery chain. It also has
+an experiment browser and step-by-step replay.
+
+```bash
+pip install -e ".[web]"
+cd web && npm install && npm run build && cd ..
+uvicorn src.api.server:app --port 8000      # open http://localhost:8000
+```
+
+## Repository layout
+
+```text
+src/core/      agent loop, LLM client (OpenAI-compatible, cache, spend cap), budgets, mock LLM
+src/tools/     SQLite sandbox, tool registry, the single executor, 7 enterprise tools
+src/faults/    9 fault types, deterministic injector, fault profiles
+src/policies/  baselines B0-B3 and TVR (each module can be switched off)
+src/harness/   benchmark builder, state-diff judge, runner (grid, resume, concurrency), metrics, taxonomy
+src/replay/    per-run JSONL traces and an offline replayer
+src/api/, web/ FastAPI backend and React frontend
+configs/       default budgets and the experiment grids exp1-exp7
+scripts/       demo, run_experiment, run_all_experiments, generate_paper_assets, render_figure.sh
+results/       all runs, traces, paper figures and tables
+assets/        the overview figure (SVG source, PNG, PDF)
+```
+
+## Limitations
+
+- **One model, synthetic environment.** All results use one model (DeepSeek `deepseek-flash`) on a synthetic SQLite
+  office environment.
+- **Half-executed writes.** These are detected and stopped, but not repaired. No policy recovers them, because there is
+  no compensation tool.
+- **TVR was revised once.** It was revised after exp4: exhausted transient retries now go to the LLM instead of
+  stopping. The v1 results are kept in `results/archive_tvr_v1/`, and both versions are reported.
+- **B1's duplicate rate is a lower bound.** The tools de-duplicate writes that carry a model-supplied `request_id`.
+- **DeepSeek often checks records on its own.** After a typed timeout error, DeepSeek usually queries the records
+  itself, so B2 and B3 also avoid duplicates. TVR's advantage there is cost (one LLM round less) and determinism,
+  not safety.
+
+Design decisions are logged in [DECISIONS.md](DECISIONS.md); the original design spec is
+[PROJECT_PLAN(1).md](PROJECT_PLAN(1).md) (Chinese).
+
+## License
+
+[MIT](LICENSE)

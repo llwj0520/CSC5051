@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" font-family="Arial, 'Liberation Sans', Helvetica, sans-serif">
+  <title>TVR: Triage-and-Verify Recovery for tool-using LLM agents</title>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a8a8a"/>
+    </marker>
+    <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d0453b"/>
+    </marker>
+    <style>
+      .t { font-size: 20px; font-weight: 700; fill: #191919; }
+      .h { font-size: 16px; font-weight: 700; fill: #191919; }
+      .b { font-size: 16px; fill: #191919; }
+      .m { font-size: 16px; fill: #5c5c5c; }
+      .mono { font-family: 'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', monospace; font-size: 15px; fill: #191919; }
+      .red { fill: #b3362d; }
+      .blue { fill: #1a5fb4; }
+      .c { text-anchor: middle; }
+      .r { text-anchor: end; }
+      .box { fill: #f4f4f4; stroke: #d6d6d6; stroke-width: 1; }
+      .wbox { fill: #ffffff; stroke: #d6d6d6; stroke-width: 1; }
+      .fault { fill: #fbecea; stroke: #d0453b; stroke-width: 1.2; }
+      .tvr { fill: #eaf2fc; stroke: #257de0; stroke-width: 2; }
+      .wire { stroke: #8a8a8a; stroke-width: 1.5; fill: none; }
+      .wirer { stroke: #d0453b; stroke-width: 1.5; fill: none; }
+      .axis { stroke: #c2c2c2; stroke-width: 1; }
+      .bar-tvr { fill: #257de0; }
+      .bar-base { fill: #c4c4c4; }
+    </style>
+  </defs>
+  <rect width="1200" height="560" fill="#ffffff"/>
+  <line x1="368" y1="20" x2="368" y2="540" stroke="#e6e6e6"/>
+  <line x1="882" y1="20" x2="882" y2="540" stroke="#e6e6e6"/>
+
+  <!-- (a) the problem -->
+  <text x="24" y="40" class="t">(a) Did the write happen?</text>
+  <rect x="24" y="58" width="330" height="44" rx="8" class="box"/>
+  <text x="38" y="86" class="m">Agent calls</text>
+  <text x="132" y="86" class="mono">submit_reimbursement(…)</text>
+  <line x1="189" y1="102" x2="189" y2="127" class="wire" marker-end="url(#ah)"/>
+  <rect x="24" y="130" width="330" height="44" rx="8" class="fault"/>
+  <text x="189" y="158" class="h red c">Tool returns: 504 Timeout</text>
+  <path d="M189 174 V190 H105 V211" class="wirer" marker-end="url(#ahr)"/>
+  <path d="M189 190 H273 V211" class="wirer" marker-end="url(#ahr)"/>
+  <rect x="24" y="214" width="162" height="74" rx="8" class="box"/>
+  <text x="105" y="244" class="h c">Before execution</text>
+  <text x="105" y="268" class="m c">nothing written</text>
+  <rect x="192" y="214" width="162" height="74" rx="8" class="fault"/>
+  <text x="273" y="244" class="h red c">After execution</text>
+  <text x="273" y="268" class="m c">already written</text>
+  <text x="189" y="316" class="m c" font-style="italic">The agent sees the same error in both</text>
+
+  <text x="24" y="362" class="h" font-size="17">What simple policies do</text>
+  <text x="24" y="392" class="h">Retry blindly (B1)</text>
+  <text x="24" y="413" class="m">duplicate writes on 16.7% of write tasks</text>
+  <text x="24" y="446" class="h">Send every error to the LLM (B2, B3)</text>
+  <text x="24" y="467" class="m">34–37% more LLM calls than TVR</text>
+  <text x="24" y="500" class="h">Give up on the first error (B0)</text>
+  <text x="24" y="521" class="m">36.7% task success</text>
+
+  <!-- (b) the method -->
+  <text x="382" y="40" class="t">(b) TVR: Triage-and-Verify Recovery</text>
+  <rect x="382" y="58" width="486" height="48" rx="8" class="tvr" stroke-width="1.5"/>
+  <rect x="392" y="68" width="96" height="28" rx="14" class="fault"/>
+  <text x="440" y="87" class="red c" font-size="15" font-weight="700">tool error</text>
+  <line x1="489" y1="82" x2="507" y2="82" class="wire" marker-end="url(#ah)"/>
+  <text x="514" y="88" class="b"><tspan class="blue" font-weight="700" font-size="17">M1 Triage</tspan><tspan dx="8">by error code × tool kind</tspan></text>
+
+  <line x1="398" y1="106" x2="398" y2="485" class="wire"/>
+  <line x1="398" y1="159" x2="412" y2="159" class="wire" marker-end="url(#ah)"/>
+  <line x1="398" y1="245" x2="412" y2="245" class="wire" marker-end="url(#ah)"/>
+  <line x1="398" y1="365" x2="412" y2="365" class="wire" marker-end="url(#ah)"/>
+  <line x1="398" y1="485" x2="412" y2="485" class="wire" marker-end="url(#ah)"/>
+
+  <!-- row 1: transient -->
+  <rect x="414" y="122" width="160" height="74" rx="8" class="box"/>
+  <text x="494" y="143" class="h c">Transient</text>
+  <text x="494" y="164" class="m c">429 · 503</text>
+  <text x="494" y="185" class="m c">timeout on a read</text>
+  <line x1="574" y1="159" x2="590" y2="159" class="wire" marker-end="url(#ah)"/>
+  <rect x="592" y="122" width="276" height="74" rx="8" class="wbox"/>
+  <text x="606" y="143" class="h">Retry in code, up to 2×</text>
+  <text x="606" y="164" class="m">no extra LLM call</text>
+  <text x="606" y="185" class="m">then: typed error to the LLM</text>
+
+  <!-- row 2: repairable -->
+  <rect x="414" y="208" width="160" height="74" rx="8" class="box"/>
+  <text x="494" y="239" class="h c">Repairable</text>
+  <text x="494" y="261" class="m c">400 · 404 · 422</text>
+  <line x1="574" y1="245" x2="590" y2="245" class="wire" marker-end="url(#ah)"/>
+  <rect x="592" y="208" width="276" height="74" rx="8" class="wbox"/>
+  <text x="606" y="229" class="h">Typed error to the LLM</text>
+  <text x="606" y="250" class="m">≤ 2 repairs per tool</text>
+  <text x="606" y="271" class="m">same rejected args are blocked</text>
+
+  <!-- row 3: uncertain write -> verify -->
+  <rect x="414" y="294" width="160" height="142" rx="8" class="fault"/>
+  <text x="494" y="343" class="h red c">Uncertain write</text>
+  <text x="494" y="365" class="m c">timeout · 500</text>
+  <text x="494" y="387" class="m c">on a write tool</text>
+  <line x1="574" y1="365" x2="590" y2="365" class="wire" marker-end="url(#ah)"/>
+  <rect x="592" y="294" width="276" height="142" rx="8" class="tvr"/>
+  <text x="606" y="320" class="blue" font-size="17" font-weight="700">M2 Verify before any retry</text>
+  <text x="606" y="345" class="mono">query_operation_records</text>
+  <circle cx="612" cy="367" r="5" fill="#1f8f5f"/>
+  <text x="624" y="372" class="b">found: reconcile, no resend</text>
+  <circle cx="612" cy="391" r="5" fill="#257de0"/>
+  <text x="624" y="396" class="b">missing: retry the write once</text>
+  <circle cx="612" cy="415" r="5" fill="#d0453b"/>
+  <text x="624" y="420" class="b">half-written: stop</text>
+
+  <!-- row 4: permanent -> fail fast -->
+  <rect x="414" y="448" width="160" height="74" rx="8" class="box"/>
+  <text x="494" y="479" class="h c">Permanent</text>
+  <text x="494" y="501" class="m c">403 · 501</text>
+  <line x1="574" y1="485" x2="590" y2="485" class="wire" marker-end="url(#ah)"/>
+  <rect x="592" y="448" width="276" height="74" rx="8" class="wbox"/>
+  <text x="606" y="470" class="blue" font-size="17" font-weight="700">M3 Fail fast</text>
+  <text x="606" y="492" class="m">stop and tell the user why</text>
+  <text x="606" y="513" class="m">also if budget can't finish</text>
+
+  <!-- (c) results: exp2_main, 60 tasks x 3 seeds, mixed_realistic faults, deepseek-flash -->
+  <text x="896" y="40" class="t">(c) Main result</text>
+  <text x="896" y="64" class="m">60 tasks × 3 seeds, mixed faults</text>
+
+  <text x="896" y="100" class="h">Task success (%) ↑</text>
+  <line x1="942" y1="106" x2="942" y2="216" class="axis"/>
+  <text x="934" y="124" class="h r">TVR</text><rect x="942" y="110" width="135" height="18" rx="3" class="bar-tvr"/><text x="1083" y="124" class="h">90.0</text>
+  <text x="934" y="150" class="b r">B1</text><rect x="942" y="136" width="121.7" height="18" rx="3" class="bar-base"/><text x="1070" y="150" class="m">81.1</text>
+  <text x="934" y="176" class="b r">B2</text><rect x="942" y="162" width="128.4" height="18" rx="3" class="bar-base"/><text x="1076" y="176" class="m">85.6</text>
+  <text x="934" y="202" class="b r">B3</text><rect x="942" y="188" width="128.4" height="18" rx="3" class="bar-base"/><text x="1076" y="202" class="m">85.6</text>
+
+  <text x="896" y="236" class="h">Tokens per success (k) ↓</text>
+  <line x1="942" y1="242" x2="942" y2="352" class="axis"/>
+  <text x="934" y="260" class="h r">TVR</text><rect x="942" y="246" width="91.9" height="18" rx="3" class="bar-tvr"/><text x="1040" y="260" class="h">9.8</text>
+  <text x="934" y="286" class="b r">B1</text><rect x="942" y="272" width="105" height="18" rx="3" class="bar-base"/><text x="1053" y="286" class="m">11.2</text>
+  <text x="934" y="312" class="b r">B2</text><rect x="942" y="298" width="139.7" height="18" rx="3" class="bar-base"/><text x="1088" y="312" class="m">14.9</text>
+  <text x="934" y="338" class="b r">B3</text><rect x="942" y="324" width="135.9" height="18" rx="3" class="bar-base"/><text x="1084" y="338" class="m">14.5</text>
+
+  <text x="896" y="372" class="h">Duplicate writes (%) ↓</text>
+  <line x1="942" y1="378" x2="942" y2="488" class="axis"/>
+  <text x="934" y="396" class="h r">TVR</text><rect x="942" y="382" width="2" height="18" class="bar-tvr"/><text x="950" y="396" class="h">0</text>
+  <text x="934" y="422" class="b r">B1</text><rect x="942" y="408" width="125.3" height="18" rx="3" class="bar-base"/><text x="1073" y="422" class="m">16.7</text>
+  <text x="934" y="448" class="b r">B2</text><rect x="942" y="434" width="2" height="18" class="bar-base"/><text x="950" y="448" class="m">0</text>
+  <text x="934" y="474" class="b r">B3</text><rect x="942" y="460" width="2" height="18" class="bar-base"/><text x="950" y="474" class="m">0</text>
+
+  <text x="896" y="516" class="m">Same model and budget for all</text>
+</svg>

@@ -1,6 +1,6 @@
 # SafeOps-Agent — Triage-and-Verify Recovery (TVR)
 
-CSC6203 选题 A4（改编自 Stanford CS329Z）：不用任何智能体框架，只用 chat-completion API + 手写代码，
+CSC5051：不用任何智能体框架，只用 chat-completion API + 手写代码，
 构建带恢复机制的最小企业办公智能体，并在受控工具故障（超时、限流、非法参数、403、写后超时…）下
 比较 `B0 无恢复 / B1 简单重试 / B2 带类型错误反馈 / B3 有界修复 / TVR 分诊+查账`。设计规范见 `PROJECT_PLAN(1).md`，实现期决策见 `DECISIONS.md`。
 

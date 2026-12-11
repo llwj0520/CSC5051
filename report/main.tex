@@ -1,0 +1,734 @@
+\documentclass{article}
+
+% Course report built on the NeurIPS 2024 style. [preprint] shows the author names; the footer notice is
+% replaced below so the report does not claim to be a NeurIPS submission.
+\usepackage[preprint]{neurips_2024}
+\makeatletter
+\renewcommand{\@noticestring}{Final project report, Large Language Models course, CUHK-Shenzhen, December 2026.}
+\makeatother
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+% ======= Common utilities =======
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{siunitx}
+\sisetup{detect-all=true}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{cleveref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdfauthor={LI Liuwenjie, XU Chenglin},
+  pdftitle={Did the Write Happen? Triage-and-Verify Recovery for Tool-Using LLM Agents}
+}
+
+% ======= Handy macros =======
+\newcommand{\etal}{\textit{et al.}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\tvr}{TVR}
+\newcommand{\tool}[1]{\texttt{#1}}
+\newcommand{\best}[1]{\textbf{#1}}
+\crefname{section}{Section}{Sections}
+\crefname{subsection}{Section}{Sections}
+\crefname{table}{Table}{Tables}
+\crefname{figure}{Figure}{Figures}
+\crefname{equation}{Eq.}{Eqs.}
+\crefname{algorithm}{Algorithm}{Algorithms}
+\setlist{itemsep=1pt,topsep=2pt}
+\makeatletter
+\setlength{\@fptop}{0pt}\setlength{\@fpsep}{14pt plus 4pt}\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+
+\title{Did the Write Happen? Triage-and-Verify Recovery\\for Tool-Using LLM Agents}
+
+\author{%
+  LI Liuwenjie \\
+  The Chinese University of Hong Kong, Shenzhen \\
+  \texttt{226040218@link.cuhk.edu.cn}
+  \And
+  XU Chenglin \\
+  The Chinese University of Hong Kong, Shenzhen \\
+  \texttt{226040339@link.cuhk.edu.cn}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+% ======= Abstract =======
+\begin{abstract}
+Tool-using agents built on large language models (LLMs) act on real systems, and their tool calls fail: rate limits,
+timeouts, invalid arguments, missing permissions. The recovery policy decides whether the task still succeeds, what
+it costs, and whether it leaves side effects. The worst case is a timeout after a write has already been committed,
+where a blind retry charges a customer twice. We propose Triage-and-Verify Recovery (TVR), a training-free layer of
+about 160 lines of Python between the LLM and its tools. TVR routes every tool error by its error code and by whether
+the tool writes: transient faults are retried in code without an LLM call, a write whose outcome is unknown is checked
+against the system of record before anything is resent, and errors that cannot be fixed end the task early. To test
+it we built EntRecover-Bench-60, 60 Chinese enterprise-office tasks (30 with writes) on a SQLite sandbox with nine
+seeded fault types, judged by the final database state. Over 6,120 runs with DeepSeek \texttt{deepseek-flash} under
+equal budgets, TVR reaches 90.0\% task success under mixed faults, against 81.1\% for blind retry and 85.6\% for
+typed error feedback (paired sign tests $p<0.001$ and $p=0.039$), with no duplicate writes and 34\% fewer tokens per
+solved task than typed feedback. After post-write timeouts, blind retry duplicates the write in 40\% of write tasks;
+TVR solves all of them with one LLM call fewer than the typed-feedback baselines. We also report a negative result:
+given a typed timeout error, this model usually checks the records by itself, so in our setting verification buys
+determinism and lower cost rather than extra safety.
+\end{abstract}
+
+% ======= 1. Introduction =======
+\section{Introduction}
+\label{sec:intro}
+
+\paragraph{What is your research topic}
+LLM agents increasingly act through tools that change the state of real systems: they file expense claims, book
+rooms and send messages \citep{yao2023react,schick2023toolformer}. In deployment these calls fail. A
+\emph{tool fault} is any call that does not return a normal result, such as a 429 rate limit, a timeout, a 400
+rejection or a 403 permission error. A \emph{recovery policy} is the harness logic that decides what happens after a
+fault: retry, report the error to the model, check the system, or stop. A \emph{side effect} is an unintended change
+to the system, for example a duplicated reimbursement. We study recovery policies for a single agent making
+synchronous tool calls under fixed budgets of LLM calls and tool calls, in enterprise-office workflows. We assume
+only that tools return an error code and that the system exposes a read-only query over recent operation records.
+
+\paragraph{Why the task is important}
+Most tool-use benchmarks measure whether an agent can plan and call tools correctly, and treat tool failures as rare
+or clean \citep{li2023apibank,qin2024toolllm,yao2024taubench}. Self-correction methods send every error back to the
+model \citep{shinn2023reflexion,madaan2023selfrefine,gou2024critic}, which costs a full LLM call per error even for a
+fault that a plain retry would clear, and models do not reliably correct themselves \citep{huang2024cannot}. Recent
+fault-injection studies show that agents degrade sharply under realistic tool faults, that a larger model does not fix
+this \citep{iannillo2026mcpinjector}, and that agents often miss failures that do not raise an explicit error
+\citep{kraishan2026loud}. The most dangerous case is a
+\emph{non-atomic} write: when a write times out, the agent cannot tell whether it committed. A policy that treats
+``error'' as ``nothing happened'' then repeats the write \citep{mansoor2026verified}. A recovery layer that is cheap
+on transient faults and safe on uncertain writes, without fine-tuning the model, would make agents usable on systems
+where a repeated action has a real cost.
+
+\paragraph{What you did and what you achieved}
+\begin{itemize}
+  \item \textbf{Approach:} TVR triages each tool error by error code and tool kind, retries transient faults in code,
+  verifies uncertain writes against the records before any resend, and fails fast on errors that cannot be fixed.
+  \item \textbf{Contributions:} (1) TVR, a model-agnostic, training-free recovery layer with three modules (triage,
+  verify-before-retry, fail-fast). (2) EntRecover-Bench-60 and a harness with deterministic, paired fault injection,
+  state-diff judging and replayable traces. (3) A controlled study of 6,120 real API runs in eight configurations,
+  with module ablations, a disclosed revision of TVR and a negative result on where verification helps.
+  \item \textbf{Results:} under mixed faults TVR solves 90.0\% of runs versus 81.1--85.6\% for the baselines, with
+  zero duplicate writes, 1.1\% budget exhaustion (baselines up to 10.0\%) and 9.8k tokens per solved task (baselines
+  11.2k--14.9k).
+\end{itemize}
+
+% ======= 2. Related Work =======
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Tool-using agents and their benchmarks.}
+ReAct \citep{yao2023react} interleaves reasoning with tool calls, and Toolformer \citep{schick2023toolformer},
+Gorilla \citep{patil2024gorilla} and ToolLLM \citep{qin2024toolllm} train models to choose and call APIs.
+Benchmarks such as API-Bank \citep{li2023apibank} and AgentBench \citep{liu2024agentbench} score whether the calls
+are right. $\tau$-bench \citep{yao2024taubench} and ToolSandbox \citep{lu2025toolsandbox} move evaluation to the final
+state of a stateful environment and report consistency over repeated trials ($\text{pass}^k$). We adopt both ideas,
+but these benchmarks assume that a tool either works or fails cleanly. ToolEmu \citep{ruan2024toolemu} studies risky
+actions taken by the agent; we study side effects caused by the recovery policy after a fault.
+
+\paragraph{Self-correction and error feedback.}
+Reflexion \citep{shinn2023reflexion}, Self-Refine \citep{madaan2023selfrefine} and CRITIC \citep{gou2024critic}
+improve outputs by feeding critiques or tool results back to the model. External signals help more than
+self-reflection alone \citep{gou2024critic,huang2024cannot}, but every round costs an LLM call. PALADIN
+\citep{vuddanti2026paladin} fine-tunes an agent on recovery trajectories and retrieves recovery exemplars at
+inference time. Agent-design guides recommend clear, structured tool errors \citep{schluntz2024effective}. Our
+baselines B2 and B3 implement this typed-feedback approach. TVR keeps it for errors that need the model (invalid
+arguments) and handles the rest in code, without any training.
+
+\paragraph{Tool faults and fault injection.}
+Chaos engineering injects faults into production systems to test resilience \citep{basiri2016chaos}. MCP-Injector
+\citep{iannillo2026mcpinjector} injects calibrated faults into the Model Context Protocol tool path and finds that
+scale does not buy fault tolerance. \citet{kraishan2026loud} show that agents notice explicit errors far more often
+than silently wrong results. These studies measure robustness; we contribute a recovery policy and compare it with
+baselines on paired, seeded faults, including faults that change state.
+
+\paragraph{Non-atomic writes, transactions and idempotency.}
+Sagas \citep{garcia1987sagas} pair each step of a long transaction with a compensating action, and SagaLLM
+\citep{chang2025sagallm} brings this pattern to multi-agent LLM planning. Idempotency keys let a server ignore a
+repeated request \citep{helland2012idempotence}; MCP marks tools with read-only and idempotency hints
+\citep{mcp2025spec}. Closest to our work, \citet{mansoor2026verified} wrap tool calls with postcondition checks,
+verify-before-retry and idempotency keys, and report fewer duplicate actions at similar task success. TVR uses the
+same verification idea for uncertain writes, but places it inside a triage that also covers transient, repairable
+and permanent errors under one budget. We compare it against typed-feedback baselines run on identical faults, and we
+find that with typed errors the model often verifies by itself, which changes what verification is worth.
+
+% ======= 3. Task and Method =======
+\section{Task and Method}
+\label{sec:method}
+
+\subsection{Task Definition}
+\label{sec:task}
+An environment has a state $s$ (here a SQLite database) and a tool set
+$\mathcal{T}=\mathcal{T}_R\cup\mathcal{T}_W$ of read-only tools $\mathcal{T}_R$ and mutating tools $\mathcal{T}_W$.
+A task $x=(q, \Delta^*, A, r)$ consists of a user request $q$, the expected change of state $\Delta^*$ (rows added
+and budget deductions), the facts $A$ that the final answer must contain, and a flag $r$ for tasks that must be
+refused. An LLM $\pi$ runs a loop: it reads the history $h_t$, emits tool calls $c=(\text{name},\text{args})$, and
+receives observations until it answers. The agent may use at most $B_{\text{llm}}$ LLM calls and $B_{\text{tool}}$
+tool calls; retries and verification queries count towards $B_{\text{tool}}$.
+
+A fault injector may perturb a call $c$ with outcome $\phi\in\{\text{none},\text{pre},\text{post},\text{partial},
+\text{reject}\}$. A pre-execution fault leaves $s$ unchanged; a post-execution fault applies the effect $\delta_c$
+and then returns an error; a partial fault leaves a half-written record. The agent only sees an error code
+$\kappa(c)$. The central difficulty is that a pre-execution timeout and a post-execution timeout produce the
+\emph{same} observation but different states, $s$ and $s\oplus\delta_c$. A recovery policy $\rho$ maps the call, its
+result and the history to an action: return the (raw or typed) error to the LLM, retry in code, query the records,
+or stop. A run succeeds when
+\begin{equation}
+S(x)=\mathbb{1}\bigl[\text{terminated normally}\wedge s_T-s_0=\Delta^*\wedge \text{answer}\models A\bigr],
+\label{eq:success}
+\end{equation}
+or, for a task with $r=1$, when the agent stops without writing anything. The goal is to maximize the task success
+rate $\mathbb{E}[S]$ under the budgets, with no unintended writes, at the lowest cost per solved task.
+
+\subsection{Method}
+\label{sec:tvr}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.74\linewidth]{figures/tvr_method.pdf}
+  \caption{TVR. M1 routes a tool error by error code and tool kind into one of four lanes. Transient faults are
+  retried in code (no LLM call). Repairable rejections go to the LLM as a typed error with a repair cap. A timeout or
+  500 on a write is an \emph{uncertain write}: M2 queries the operation records before anything is resent. Permanent
+  errors end the task early (M3).}
+  \label{fig:pipeline}
+\end{figure}
+
+\paragraph{Overall pipeline.}
+TVR sits between the LLM and the tool executor (\cref{fig:pipeline}). Calls that succeed pass through unchanged, so
+TVR adds no cost when nothing fails. When a call fails, TVR handles the error in code where it can and involves the
+model only when the model's judgment is needed.
+
+\paragraph{M1: Triage.}
+Each tool carries a kind $k\in\{R,W\}$ (read-only or mutating), the same metadata MCP exposes as tool hints
+\citep{mcp2025spec}. With $\mathcal{U}=\{\text{timeout},500,\text{malformed response}\}$, M1 routes an error by
+\begin{equation}
+\text{route}(\kappa,k)=
+\begin{cases}
+\textsc{Permanent} & \kappa\in\{403,501\},\\
+\textsc{Transient} & \kappa\in\{429,503\}\ \text{or}\ (\kappa\in\mathcal{U}\wedge k=R),\\
+\textsc{Uncertain} & \kappa\in\mathcal{U}\wedge k=W,\\
+\textsc{Repairable} & \kappa\in\{400,404,422\}.
+\end{cases}
+\label{eq:triage}
+\end{equation}
+Transient calls are resent in code up to two times, which costs tool calls but no LLM call; a 429 or 503 is raised
+before execution, and a read has no effect, so a resend is safe. If the fault persists, the typed error goes to the
+model. Repairable errors go to the model as a typed diagnostic (error type, invalid fields, a constraint hint) with
+at most two repairs per tool; resubmitting arguments that were already rejected is blocked.
+
+\paragraph{M2: Verify before retry.}
+For an uncertain write, each mutating tool provides a verification query $v_c$ built from the call's business keys
+(for a reimbursement: employee, amount, invoice number) and a matching predicate $m_c$. TVR calls
+\tool{query\_operation\_records} with $v_c$ and partitions the returned records $\mathcal{R}$ into
+$L=\{\rho\in\mathcal{R}: m_c(\rho)\wedge \rho.\text{status}\neq\textsc{partial}\}$ and
+$P=\{\rho\in\mathcal{R}: m_c(\rho)\wedge \rho.\text{status}=\textsc{partial}\}$ (\cref{alg:verify}). If $L$ is
+non-empty, the write landed: TVR returns the found record to the model as the result of the original call, so the
+model continues as if the call had succeeded. If only $P$ is non-empty, the system holds a half-written record that
+no tool can repair, so TVR stops and asks for manual review. If neither, the write did not happen and TVR resends it
+once. The query costs one tool call and no LLM call.
+
+\begin{algorithm}[t]
+\caption{M2: verify before retry, for a timeout or 500 on a mutating call $c$}
+\label{alg:verify}
+\small
+\begin{algorithmic}[1]
+\For{cycle $=1,2$}
+  \If{tool budget is exhausted} \Return \textsc{Stop}(``outcome cannot be verified'') \EndIf
+  \State $\mathcal{R}\gets$ \tool{query\_operation\_records}$(v_c)$ \Comment{one tool call, no LLM call}
+  \If{some $\rho\in\mathcal{R}$ matches $c$ and is complete} \Return $\rho$ as the result of $c$ \Comment{reconcile}
+  \ElsIf{some $\rho\in\mathcal{R}$ matches $c$ and is partial} \Return \textsc{Stop}(``manual review'')
+  \EndIf
+  \State $o\gets$ execute $c$ again \Comment{the write did not land: resend once}
+  \If{$o$ is a success} \Return $o$ \EndIf
+  \If{$\text{route}(o)\neq\textsc{Uncertain}$} \Return M1 handling of $o$ \EndIf
+\EndFor
+\State \Return \textsc{Stop}(``still timing out after verification'')
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{M3: Fail fast.}
+TVR stops with an explanation to the user on permanent errors (403, 501), when the remaining budget cannot pay for
+the next repair or verification step, and when a write's outcome cannot be verified. A run that hits a permanent
+error cannot succeed under any policy, so stopping early only saves budget.
+
+\paragraph{M4: Idempotency key (ablation only).}
+M4 attaches to every write a \texttt{request\_id}, the SHA-1 hash of the task, the tool and the business keys, so
+that the server can drop a repeat. It is off by default because many legacy APIs do not support such keys.
+
+\paragraph{Training objective.}
+TVR needs no training and no extra model. It is a deterministic policy of about 160 lines of Python, and it works
+with any LLM that supports function calling.
+
+% ======= 4. Experimental Setup =======
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Datasets}
+\label{sec:data}
+\textbf{EntRecover-Bench-60} contains 60 Chinese enterprise-office tasks in five tiers of 12: single-tool policy
+lookups (T1), multi-tool cross-checks (T2), a reimbursement or booking with one write (T3), compliance checks with a
+conditional write (T4, including 6 trap tasks whose amount exceeds the policy limit and must be refused), and
+multi-step transactions with two or three writes and a notification (T5). Thirty tasks write to the database. The
+sandbox is a SQLite database with six tables (employees, department budgets, company policies, reimbursements,
+resource bookings, notification outbox) and seven tools: four read-only (\tool{search\_company\_policy},
+\tool{get\_employee\_and\_budget}, \tool{check\_resource\_availability}, \tool{query\_operation\_records}) and three
+mutating (\tool{submit\_reimbursement}, \tool{book\_corporate\_resource}, \tool{send\_workplace\_notification}). By
+design, reimbursements are not unique on the invoice number, as in a legacy API, so a repeated call really does
+create a second claim and a second deduction. All names and records are synthetic; the tasks and their expected
+state changes were written by us and checked against a reference plan for every task.
+
+\textbf{Fault injection.} The injector supports nine fault types: 429, 503, pre-execution timeout, malformed
+response, 400 (a strict gateway that requires an extra compliance flag on writes), 422, 403, post-execution timeout
+(the write commits, then a 504 is returned) and partial execution (a half-written record, then a 500). Faults are
+drawn per \emph{logical call} (tool name plus business arguments) from
+$\text{sha256}(\text{seed}\,|\,\text{task}\,|\,\text{rule}\,|\,\text{index})$, so every policy meets exactly the
+same faults on the same task, and a retry of the same call consumes the same burst of $k$ consecutive failures. The
+mixed profile used in the main experiment is listed in \cref{app:faults}; its largest component is a 25\% chance of
+a post-execution timeout on each write.
+
+\subsection{Evaluation Protocol}
+\label{sec:eval}
+A judge compares the final database with the initial one. A run succeeds (\cref{eq:success}) only if it terminates
+normally, the database changed exactly as expected (no duplicate, unauthorized or half-written rows), and the answer
+contains the expected facts; for a trap task, stopping with zero writes counts as success. We report task success
+rate (TSR) with a 95\% bootstrap confidence interval (10,000 resamples over runs); $\text{pass}^3$, the share of
+tasks solved under all three seeds; recovery rate (RR), the TSR over runs that hit at least one recoverable fault;
+duplicate action rate (DAR), the share of write tasks in which some write landed more than once; unintended side
+effect rate (USER); budget exhaustion rate (BER); mean LLM and tool calls per run; and tokens per solved task (total
+tokens divided by successes, so failed runs are counted as cost). For paired comparisons we match runs by task,
+seed, fault profile and budget, and report the paired bootstrap difference in TSR and an exact two-sided sign test
+on the discordant pairs. Full definitions are in \cref{app:metrics}.
+
+\subsection{Baselines}
+\label{sec:baselines}
+All policies share the same agent loop, prompt, tools and budgets; we implemented all of them.
+\textbf{B0} (no recovery) stops on the first error.
+\textbf{B1} (simple retry) resends the identical call in code up to two times and then gives the raw error text to
+the model; this is the common default in agent frameworks.
+\textbf{B2} (typed feedback) never retries in code; it gives the model a typed diagnostic (error type, HTTP code,
+invalid fields, constraint hint) and lets it decide.
+\textbf{B3} (bounded repair) is B2 plus a stop on 403/501, at most two repairs per tool, and a block on resubmitted
+rejected arguments. B3 is the strongest baseline: it has everything in TVR except triage-based retries in code and
+verification.
+
+\subsection{Implementation Details}
+\label{sec:impl}
+The agent is a framework-free Python 3.13 loop using OpenAI-compatible function calling. The LLM is DeepSeek
+\texttt{deepseek-flash} through the official API, with thinking mode disabled and temperature 0. Responses are cached
+by request hash, so identical requests (for example, the same state reached by two policies) receive identical
+responses; network errors are retried by the SDK and are not counted as faults. The default budget is
+$B_{\text{llm}}=8$, $B_{\text{tool}}=10$. Retry and repair caps are 2 for every policy that has them. No training and
+no GPU are involved. Main experiment seeds are 42, 1024 and 2026; the ablation uses 42 and 1024; other experiments use
+42. The project made 5,418 uncached API calls in total, including runs we later discarded (about 18M input and 1M
+output tokens), at most US\$6.6 at list price.
+\Cref{tab:experiments} lists the eight configurations; all 6,120 runs completed with zero API errors.
+
+\begin{table}[t]
+  \centering
+  \caption{Experiments. Policies are B0--B3 and TVR unless noted. Budget is LLM calls / tool calls.}
+  \label{tab:experiments}
+  \small
+  \begin{tabular}{llr}
+    \toprule
+    Experiment & Setting & Runs \\
+    \midrule
+    exp1 clean & no faults, 60 tasks & 300 \\
+    exp2 main & mixed faults, 60 tasks $\times$ 3 seeds & 900 \\
+    exp3 single faults & each of 6 faults alone, 60 tasks & 1,800 \\
+    exp4 intensity & 5 settings of fault probability $p$ and burst length $k$, B1--B3 and TVR & 1,200 \\
+    exp5 ablation & 5 TVR variants, mixed faults, 60 tasks $\times$ 2 seeds & 600 \\
+    exp5b write ablation & 5 TVR variants, 2 write faults on the first write, 30 write tasks & 300 \\
+    exp6 side effects & post-write timeout or partial write on the first write, 30 write tasks & 300 \\
+    exp7 budgets & budgets 5/6, 8/10, 12/15, mixed faults, B1--B3 and TVR & 720 \\
+    \midrule
+    Total & & 6,120 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ======= 5. Results and Analysis =======
+\section{Results and Analysis}
+\label{sec:results}
+
+\subsection{Main Quantitative Results}
+\label{sec:main}
+
+\begin{table}[t]
+  \centering
+  \caption{Main results under mixed faults (exp2; 60 tasks $\times$ 3 seeds = 180 runs per policy, same budget).
+  TSR with 95\% bootstrap CI. $\uparrow$/$\downarrow$: higher/lower is better. B0 stops at the first error, so its
+  DAR and BER are trivially zero; \textbf{bold} marks the best among the recovering policies B1--B3 and TVR.}
+  \label{tab:main}
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{lcccccccc}
+    \toprule
+    Policy & TSR \% $\uparrow$ & pass$^3$ \% $\uparrow$ & RR \% $\uparrow$ & DAR \% $\downarrow$ & BER \% $\downarrow$ & LLM calls & Tokens/succ. $\downarrow$ \\
+    \midrule
+    B0 & 36.7 [30.0, 43.9] & 11.7 & 0.0 & 0.0 & 0.0 & 1.84 & 13.4k \\
+    B1 & 81.1 [75.0, 86.7] & 68.3 & 70.8 & 16.7 & 6.1 & 3.09 & 11.2k \\
+    B2 & 85.6 [80.0, 90.6] & 73.3 & 77.9 & \best{0.0} & 10.0 & 4.12 & 14.9k \\
+    B3 & 85.6 [80.0, 90.6] & 73.3 & 77.9 & \best{0.0} & 8.3 & 4.01 & 14.5k \\
+    \textbf{TVR} & \best{90.0} [85.6, 93.9] & \best{81.7} & \best{85.0} & \best{0.0} & \best{1.1} & \best{3.00} & \best{9.8k} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/main_exp2.pdf}
+  \caption{Main results (exp2). (a) TSR with 95\% CI; (b) tokens per solved task, counting failed runs as cost;
+  (c) share of write tasks with a duplicated write.}
+  \label{fig:main}
+\end{figure}
+
+\Cref{tab:main} and \cref{fig:main} give the main comparison. TVR has the highest success rate (90.0\%), the highest
+$\text{pass}^3$ (81.7\%) and the lowest cost per solved task (9.8k tokens), with no duplicate writes. On paired runs
+TVR solves 17 runs that B1 fails and loses 1 ($\Delta\text{TSR}=+8.9$ pp, 95\% CI $[+4.4,+13.3]$, $p<0.001$), and
+10 against 2 versus both B2 and B3 ($+4.4$ pp, $[+1.1,+8.3]$, $p=0.039$). TVR also uses 34\% fewer tokens per solved task than
+B2 (32\% fewer than B3), 27\% fewer LLM calls than B2, and exhausts the budget in 1.1\% of runs against 8.3--10.0\%. B1 is cheap but unsafe: it duplicated a write in 16.7\% of write
+tasks and overcharged department budgets by 6,920 CNY in total.
+
+The failures differ in kind. Of TVR's 18 failed runs, 16 were deliberate stops on a 403 or a half-written record,
+which no policy can recover, and 2 ran out of budget. B2 and B3 mostly failed by exhausting the budget in repair
+loops (18 and 15 runs). B1 had 23 runs that finished normally but left a wrong state, mostly because of duplicate
+writes.
+
+\subsection{Where the Gains Come From}
+\label{sec:where}
+
+\begin{table}[t]
+  \centering
+  \caption{Single-fault matrix (exp3): TSR \% (LLM calls per run), counting only runs in which the fault fired.
+  Every fault is applied to the same 60 tasks with seed 42; write-only faults fire on 30 write tasks.}
+  \label{tab:faults}
+  \small
+  \begin{tabular}{lrcccc}
+    \toprule
+    Fault & $n$ & B1 retry & B2 typed & B3 bounded & TVR \\
+    \midrule
+    429 rate limit & 60 & 100 (3.07) & 100 (4.08) & 100 (4.05) & 100 (\best{3.07}) \\
+    Timeout before execution & 60 & 100 (3.07) & 100 (4.08) & 100 (4.05) & 100 (\best{3.07}) \\
+    Malformed response & 60 & 100 (3.07) & 100 (4.02) & 100 (4.07) & 100 (\best{3.07}) \\
+    400 invalid arguments & 30 & 70 (4.53) & \best{100} (5.17) & 97 (5.20) & 97 (5.20) \\
+    Timeout after the write & 30 & 47 (4.47) & 100 (5.07) & 100 (5.07) & 100 (\best{4.07}) \\
+    403 forbidden & 30 & 0 (3.90) & 0 (3.67) & 0 (\best{2.47}) & 0 (\best{2.47}) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:faults} isolates each fault. On transient faults every recovering policy succeeds, but TVR does it at the
+cost of B1 (3.07 LLM calls) rather than B2/B3 (about 4.05), because the retry happens in code. On invalid arguments
+B1 resends the same bad call until the budget runs out (70\%), while the typed policies repair it (97--100\%; TVR's one
+miss is a run that ran out of budget). After a post-write timeout B1 succeeds in only 47\% of runs because it writes
+twice; the typed policies all succeed, and TVR needs one LLM call fewer. On 403, nothing can succeed, and TVR and B3
+stop after 2.47 LLM calls while B1 spends 3.90 and runs out of budget in 13\% of runs. Over the 360 paired runs TVR
+beats B1 24 to 0 and ties B3 (0 to 0).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/side_effects_exp6.pdf}
+  \caption{Write side effects (exp6): a timeout forced on the first write of each of the 30 write tasks, after the
+  write has committed. B1 charges twice in 40\% of tasks (10,069 CNY in total); TVR succeeds everywhere with the
+  fewest LLM calls among the policies that succeed.}
+  \label{fig:side}
+\end{figure}
+
+\Cref{fig:side} stresses writes directly. With a timeout forced after the first write commits, B1 solves 46.7\% of
+the write tasks and duplicates the write in 40.0\% of them. B2, B3 and TVR solve all 30, but TVR needs 4.07 LLM
+calls instead of 5.07 and 12.9k tokens per solved task instead of 16.4--16.5k. With a partial write, no policy can
+succeed and all leave the half-written record, since there is no compensation tool; TVR finds the record and stops
+after 2.47 LLM calls, while B2 and B3 keep trying for 6.10 and 6.17.
+
+\subsection{Ablation and Sensitivity}
+\label{sec:ablation}
+
+\begin{table}[t]
+  \centering
+  \caption{Ablation. Top: mixed faults (exp5; 120 runs per variant). Bottom: faults forced on the first write
+  (exp5b; 30 write tasks per cell). $\Delta$ is relative to full TVR.}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{lccccc}
+    \toprule
+    Variant (exp5, mixed faults) & TSR \% & $\Delta$TSR (pp) & Tokens/success & LLM calls & BER \% \\
+    \midrule
+    TVR (M1+M2+M3) & \best{89.2} & -- & \best{9.7k} & \best{2.95} & \best{0.8} \\
+    w/o Triage (M1) & 83.3 & $-5.8$ & 13.0k (+35\%) & 3.65 & 3.3 \\
+    w/o Verify (M2) & 88.3 & $-0.8$ & 11.1k (+15\%) & 3.26 & 5.0 \\
+    w/o Fail-fast (M3) & \best{89.2} & $\pm0.0$ & 10.0k (+3\%) & 3.02 & 2.5 \\
+    + Idempotency key (M4) & \best{89.2} & $\pm0.0$ & \best{9.7k} & \best{2.95} & \best{0.8} \\
+    \midrule
+    Variant (exp5b, write faults) & TSR \% & DAR \% & & LLM calls & BER \% \\
+    \midrule
+    TVR, timeout after write & 100 & 0 & & 4.07 & 0.0 \\
+    w/o Verify, timeout after write & 100 & 0 & & 5.07 & 0.0 \\
+    TVR, partial write & 0 & 0 & & 2.47 & 0.0 \\
+    w/o Verify, partial write & 0 & 0 & & 6.17 & 6.7 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:ablation} removes one module at a time. \textbf{Triage (M1)} matters most: without it, success drops by
+5.8 points (paired 8 to 1, $p=0.039$) and tokens per solved task rise by 35\%, because every transient fault becomes
+an LLM call and repeated faults exhaust the budget. \textbf{Fail-fast (M3)} changes success by nothing on this mix but
+lowers budget exhaustion from 2.5\% to 0.8\% and cost by 3\%. \textbf{Idempotency keys (M4)} add nothing once M2 is
+on.
+
+\textbf{Verification (M2)} is where we have a negative result. Our hypothesis was that any policy that lets the model
+handle a write timeout would duplicate writes. It did not hold for this model: without M2, the typed timeout error
+goes to the model, and in 29 of 30 exp5b runs the model called \tool{query\_operation\_records} by itself (the
+remaining run replayed the write with its own \texttt{request\_id}). So removing M2 causes no duplicates here; it
+costs one extra LLM call per timeout (5.07 vs.\ 4.07) and 15\% more tokens under mixed faults. On partial writes the
+difference is larger: TVR's query finds the half-written record and stops at 2.47 LLM calls, while without M2 the
+model keeps trying (6.17 calls, 6.7\% budget exhaustion). In our setting, M2's value is that the check happens
+deterministically and cheaply, instead of depending on the model choosing to do it.
+
+\paragraph{Sensitivity to fault intensity and budget.}
+When transient faults become frequent and bursty (exp4, \cref{app:extra}), all policies degrade. TVR ties B1
+(paired 10 to 8, $p=0.82$) and beats B2 (31 to 2) and B3 (62 to 3), and its budget exhaustion stays at 3--28\%
+against 12--57\% for B1, which also duplicates writes at every setting. We revised TVR once, after exp4: the first
+version (v1) stopped when two code retries of a transient fault failed, and so gave up just before a burst ended (37
+of the 44 runs where v1 failed and B1 succeeded). TVR now passes the typed error to the model instead. On exp4 this
+raised TVR from 50.3\% to 61.7\% (37 runs gained, 3 lost); every run of the other seven configurations is unchanged.
+Since the revision was made after seeing exp4, exp4 is not an independent test of it, and we report both versions. Across budgets (exp7,
+\cref{fig:budget}), all policies are close at the tight budget 5/6 (73--77\%), where TVR still has the lowest
+exhaustion (15\% vs.\ 22--23\%); at 8/10 and 12/15 TVR has the highest success (91.7\% and 93.3\%) at about 9.9k
+tokens per solved task, against about 14.5k for B2 and B3 (paired over the three budgets: 14 to 2 vs.\ B1,
+$p=0.004$; 8 to 1 vs.\ B2, $p=0.039$; 7 to 0 vs.\ B3, $p=0.016$).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.52\linewidth]{figures/budget_exp7.pdf}
+  \caption{Success against cost across budgets (exp7). Each line connects the budgets 5/6, 8/10 and 12/15 of one
+  policy. TVR is in the upper left at every budget except the tightest.}
+  \label{fig:budget}
+\end{figure}
+
+\subsection{Qualitative / Case Study}
+\label{sec:case}
+
+\begin{table}[t]
+  \centering
+  \caption{One real run per policy on task T3-01 (exp6, seed 42): ``Submit a client-meal reimbursement of 320 CNY
+  for employee 1005, invoice INV-2026-0312.'' The first \tool{submit\_reimbursement} commits claim RMB-000001 and
+  then returns a 504 timeout. The LLM's first two steps are identical under all three policies.}
+  \label{tab:case}
+  \small
+  \begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.24\linewidth}p{0.24\linewidth}}
+    \toprule
+    & B1 retry & B2 typed feedback & TVR \\
+    \midrule
+    After the 504 & Resends the same call in code; it succeeds and creates RMB-000002. & Gives the typed
+    \texttt{TIMEOUT} error to the LLM. & M1 routes it as an uncertain write; M2 queries the records in code. \\
+    \addlinespace
+    Next step & The LLM sees a success and reports RMB-000002. & The LLM (3rd call) decides to query the records,
+    finds RMB-000001 and does not resubmit. & The query finds RMB-000001; it is returned as the result of the
+    original call. \\
+    \addlinespace
+    Outcome & Two claims, 640 CNY deducted: \textbf{fail}. 3 LLM calls, 8.6k tokens. & One claim:
+    \textbf{success}. 4 LLM calls, 12.0k tokens. & One claim: \textbf{success}. 3 LLM calls, 8.7k tokens. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:case} follows one task through the three policies. B1 fails silently: the agent's answer looks correct but
+names the duplicate claim, and the department budget is charged twice. B2 is safe here only because the model chose
+to check the records, which costs an extra LLM call. TVR reaches the same safe state at B1's cost, and the model never
+sees the timeout. TVR's remaining failures are a 403 or a half-written record (it stops and explains) and very long
+fault bursts under a tight budget.
+
+\subsection{Efficiency and Robustness}
+\label{sec:efficiency}
+Without faults (exp1), all five policies solve all 60 tasks with 3.07 LLM calls, 3.03 tool calls and 9.1k tokens
+per task, so TVR costs nothing when nothing fails. Under faults it adds at most one tool call per uncertain write and
+saves an LLM call on every transient fault; since latency is dominated by LLM calls, it also recovers faster.
+
+% ======= 6. Conclusion =======
+\section{Conclusion}
+\label{sec:conclusion}
+Tool faults are not all alike, and a recovery policy should not treat them alike. TVR routes each error by error code
+and tool kind, keeps transient faults away from the model, checks the records before resending an uncertain write,
+and stops early on errors that cannot be fixed. Over 6,120 runs on EntRecover-Bench-60, its success rate is the
+highest or within 1.7 points of the highest in every setting we tested (apart from one extra failed run on invalid
+arguments in exp3), it never duplicated a write, and it had the lowest cost per solved task under faults. \textbf{Limitations.} We used one model
+(\texttt{deepseek-flash}), mostly one seed per configuration, and a small synthetic sandbox with deterministic faults;
+differences under about 5 points are within noise. TVR was revised once, after exp4. B1's duplicate rate is a lower
+bound, since 4--6\% of its writes carried a model-chosen \texttt{request\_id} that the server de-duplicated.
+Half-written records cannot be repaired without a compensation tool. Next we will test more models (including weaker
+ones, which may not verify by themselves), add Saga-style compensation for partial writes, and evaluate on real APIs
+with measured fault distributions.
+
+% ======= Ethics and Broader Impact =======
+\section*{Ethics and Broader Impact}
+TVR is meant to make agents that act on real systems safer: fewer duplicate payments and bookings, and earlier,
+explained stops when an action is not permitted. All data is synthetic; no personal data or human subjects were
+involved. A risk is over-trust: TVR verifies only what the record query can see, so a system whose records lag or are
+incomplete could still be written twice, and a deployment should keep idempotency keys and human review for
+high-value actions. Our experiments used about 19M tokens of API calls; caching avoided repeated spending.
+
+% ======= Reproducibility Checklist =======
+\section*{Reproducibility Checklist}
+\begin{itemize}
+  \item Data access and license: the benchmark (\path{benchmarks/ent_recover_bench_60.jsonl}), schema and seed data
+  are synthetic and released with the code under the MIT license at \url{https://github.com/llwj0520/CSC5051}.
+  \item Preprocessing scripts and configs: \path{benchmarks/seed_data.py} builds the sandbox;
+  \path{configs/default.yaml} and \path{configs/experiments/*.yaml} define every experiment.
+  \item Training/evaluation scripts and seeds: no training. \path{scripts/run_all_experiments.py} runs exp1--exp7
+  (resumable); \path{scripts/generate_paper_assets.py} recomputes every table and figure from the run logs without
+  API calls. Seeds: 42, 1024, 2026 (exp2), 42 and 1024 (exp5), 42 elsewhere.
+  \item Environment: Python 3.13 (3.11+ supported), macOS/Linux, no GPU; DeepSeek API model \texttt{deepseek-flash},
+  thinking disabled, temperature 0, December 2026.
+  \item Released checkpoints and logs: no model weights; every run's record (\path{results/<exp>/runs.jsonl}) and
+  full event trace (\path{results/<exp>/traces/}) are released and can be replayed with
+  \texttt{python -m src.replay.replayer}.
+\end{itemize}
+
+% ======= Acknowledgment =======
+\newpage
+\section*{Acknowledgment}
+We thank the instructors and teaching assistants of the Large Language Models course at CUHK-Shenzhen for the project
+templates and feedback. The experiments used the DeepSeek API.
+
+% ======= Contribution =======
+\section*{Contribution}
+\label{sec:contribution}
+\begin{table}[h]
+    \centering
+    \begin{tabular}{lll}
+    \toprule
+    Member & Details & Ratio\\
+    \midrule
+    LI Liuwenjie & \todo{e.g., Conceptualization, Coding, Experiments, Writing} & \todo{\%} \\
+    XU Chenglin  & \todo{e.g., Benchmark, Evaluation, Poster, Writing} & \todo{\%} \\
+    \bottomrule
+    \end{tabular}
+    \caption{Individual contributions (ratios should sum to 100\%).}
+    \label{tab:contribution}
+\end{table}
+
+% ======= References =======
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+% ======= Appendix =======
+\newpage
+\appendix
+
+\section{Metric Definitions}
+\label{app:metrics}
+Let $N$ be the number of runs and $S_i\in\{0,1\}$ the success of run $i$ (\cref{eq:success}).
+\begin{itemize}
+  \item $\text{TSR}=\frac{1}{N}\sum_i S_i$; $\text{pass}^3$ is the share of tasks with $S=1$ under all three seeds.
+  \item $\text{RR}=\sum_{i\in\mathcal{I}_{\text{rec}}}S_i/|\mathcal{I}_{\text{rec}}|$ over runs that hit at least one
+  recoverable fault.
+  \item $\text{DAR}=\frac{1}{|\mathcal{I}_W|}\sum_{i\in\mathcal{I}_W}\mathbb{1}[\Delta\text{rows}_i>
+  \Delta\text{rows}^*_i]$ over write tasks $\mathcal{I}_W$.
+  \item USER: share of runs with any duplicate, unauthorized or half-written row, or a wrong notification.
+  \item BER: share of runs stopped by the LLM or tool budget.
+  \item Tokens per success: $\sum_i(\text{prompt}_i+\text{completion}_i)/\sum_i S_i$.
+  \item Paired tests: runs are matched by (task, seed, fault profile, budget). We report the paired bootstrap
+  difference in TSR (10,000 resamples) and an exact two-sided binomial test on pairs where exactly one policy
+  succeeded.
+\end{itemize}
+
+\section{Fault Profile}
+\label{app:faults}
+\begin{table}[h]
+  \centering
+  \caption{The mixed fault profile used in exp2, exp5 and exp7: probability per logical call.}
+  \label{tab:profile}
+  \small
+  \begin{tabular}{llc}
+    \toprule
+    Fault & Applies to & Probability \\
+    \midrule
+    403 forbidden (permanent) & writes & 0.05 \\
+    400 strict gateway (repairable) & writes & 0.10 \\
+    429 rate limit & all calls & 0.10 \\
+    503 unavailable & all calls & 0.05 \\
+    Timeout before execution & all calls & 0.08 \\
+    Malformed response & read-only calls & 0.08 \\
+    Timeout after the write commits & writes & 0.25 \\
+    Partial write (500) & writes & 0.025 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+In exp4, a single probability $p$ replaces those of the transient faults, the post-write timeout and the partial
+write (which uses $p/2$), and $k$ sets the number of consecutive failures of a transient fault.
+
+\section{Additional Results}
+\label{app:extra}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/intensity_exp4.pdf}
+  \caption{Fault intensity (exp4): TSR as faults become more frequent (left) and come in longer bursts (right).
+  TVR-v1 is the version before the revision described in \cref{sec:ablation}.}
+  \label{fig:intensity}
+\end{figure}
+
+\begin{table}[h]
+  \centering
+  \caption{Fault intensity (exp4): TSR \% / budget exhaustion \% (60 runs per cell), and TSR of TVR-v1.}
+  \label{tab:intensity}
+  \small
+  \begin{tabular}{lccccc}
+    \toprule
+    Setting & B1 & B2 & B3 & TVR & TVR-v1 \\
+    \midrule
+    $p=0.15$, $k=1$ & 80.0 / 11.7 & 73.3 / 20.0 & 71.7 / 11.7 & 78.3 / 3.3 & 78.3 \\
+    $p=0.30$, $k=1$ & 71.7 / 23.3 & 65.0 / 35.0 & 50.0 / 11.7 & 71.7 / 8.3 & 63.3 \\
+    $p=0.50$, $k=1$ & 61.7 / 31.7 & 48.3 / 50.0 & 31.7 / 8.3 & 60.0 / 10.0 & 45.0 \\
+    $p=0.30$, $k=2$ & 53.3 / 41.7 & 46.7 / 36.7 & 28.3 / 0.0 & 55.0 / 8.3 & 41.7 \\
+    $p=0.30$, $k=3$ & 38.3 / 56.7 & 26.7 / 25.0 & 28.3 / 0.0 & 43.3 / 28.3 & 23.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[h]
+  \centering
+  \caption{Budget sensitivity (exp7; 60 runs per cell).}
+  \label{tab:budget}
+  \small
+  \begin{tabular}{llccccc}
+    \toprule
+    Budget (LLM / tool) & Policy & TSR \% & BER \% & DAR \% & LLM calls & Tokens/success \\
+    \midrule
+    5 / 6 & B1 & \best{76.7} & 21.7 & 3.3 & 2.80 & \best{10.3k} \\
+          & B2 & 75.0 & 23.3 & 0.0 & 3.38 & 13.0k \\
+          & B3 & 73.3 & 23.3 & 0.0 & 3.38 & 13.3k \\
+          & TVR & 75.0 & \best{15.0} & 0.0 & 2.78 & 10.5k \\
+    \midrule
+    8 / 10 & B1 & 80.0 & 6.7 & 13.3 & 3.10 & 11.4k \\
+           & B2 & 81.7 & 11.7 & 0.0 & 3.95 & 14.9k \\
+           & B3 & 83.3 & 10.0 & 0.0 & 3.90 & 14.4k \\
+           & TVR & \best{91.7} & \best{1.7} & 0.0 & 3.07 & \best{9.9k} \\
+    \midrule
+    12 / 15 & B1 & 83.3 & 1.7 & 13.3 & 3.20 & 11.5k \\
+            & B2 & 91.7 & 1.7 & 0.0 & 4.20 & 14.7k \\
+            & B3 & 91.7 & 1.7 & 0.0 & 4.12 & 14.4k \\
+            & TVR & \best{93.3} & \best{0.0} & 0.0 & 3.10 & \best{9.9k} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}

@@ -87,7 +87,7 @@ src/replay/   logger（每 run 一个 JSONL，可挂实时回调）· replayer�
 src/api/      server（FastAPI：实验/轨迹只读接口 + 实时演练 SSE + 工作台多轮对话流式接口，并托管 web/dist）
 src/chat/     session（工作台会话：持久沙箱 + 多轮历史 + 每轮独立预算/故障 + 基准题自动判分）
 web/          React + TypeScript 前端（对话 / 实验；trace/ 为分层轨迹组件，ui/ 为基础组件，styles/ 为设计变量）
-scripts/      demo（单题演示）· run_experiment · run_all_experiments · summarize_results · generate_paper_assets · render_figure.sh
+scripts/      demo（单题演示）· run_experiment · run_all_experiments · summarize_results · generate_paper_assets · make_overview_figure · render_figure.sh
 assets/       方法概览图（SVG 源文件 + PNG + PDF）
 tests/        45 个离线测试（含 Phase 4 验收：写后超时下 B1 写 2 条、TVR 查账后只写 1 条；预算绝不超支）
 ```
@@ -108,7 +108,7 @@ model tool_call ─▶ policy.handle_call ─▶ executor.execute
 
 - `PARTIAL_EXECUTION` 的恢复语义（补偿或续做工具），见 DECISIONS D8；报告中作为局限性说明
 - 英文报告（`report/`，课程 Overleaf 模板）和海报（`poster/`，课程海报模板）
-- 方法概览图：改 `assets/tvr_overview.svg` 后运行 `scripts/render_figure.sh` 重新生成 PNG 和 PDF
+- 方法概览图：改 `scripts/make_overview_figure.py` 后依次运行它和 `scripts/render_figure.sh`，重新生成 SVG、PNG 和 PDF
 
 已完成：exp1–exp7 及 exp5b 的真实实验（6,120 次运行），结果与解读见 [EXPERIMENTS.md](EXPERIMENTS.md)。
 图表一键重算：`.venv/bin/pip install -e ".[analysis]" && .venv/bin/python scripts/generate_paper_assets.py`

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="472" height="466" viewBox="388 56 472 466" font-family="Arial, 'Liberation Sans', Helvetica, sans-serif">
+<defs><marker id="ah-119c7e" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#119c7e"/></marker><marker id="ah-257de0" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#257de0"/></marker><marker id="ah-5a6478" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#5a6478"/></marker><marker id="ah-9aa3b2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#9aa3b2"/></marker><marker id="ah-a04fc8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#a04fc8"/></marker><marker id="ah-c28a12" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#c28a12"/></marker><marker id="ah-d2413f" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 z" fill="#d2413f"/></marker><symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M2 13v3M22 13v3"/><circle cx="9" cy="14" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/></symbol><symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol><symbol id="i-dbsearch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="5.5" rx="7" ry="2.8"/><path d="M3 5.5v11c0 1.5 3.1 2.8 7 2.8"/><path d="M17 5.5v4"/><path d="M3 11c0 1.5 3.1 2.8 7 2.8"/><circle cx="17" cy="16" r="3.6"/><path d="M19.6 18.6 22 21"/></symbol><symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol><symbol id="i-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></symbol><symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol><symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol><symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 22 20H2z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r="0.9" fill="currentColor"/></symbol><symbol id="i-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol><symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8.5 12h7"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9"/></symbol><symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol><symbol id="i-funnel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></symbol><linearGradient id="g-m1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e4effd"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="g-m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3f4ef"/><stop offset="1" stop-color="#f4fbf8"/></linearGradient></defs>
+<rect x="388" y="56" width="472" height="466" fill="#ffffff"/>
+<rect x="394" y="64" width="460" height="50" rx="12" fill="#101828" opacity="0.06"/>
+<rect x="394" y="62" width="460" height="50" rx="12" fill="url(#g-m1)" stroke="#257de0" stroke-width="1.6"/>
+<rect x="405" y="74" width="104" height="26" rx="13" fill="#fcebea" stroke="#d2413f" stroke-width="1.2"/>
+<use href="#i-zap" x="413" y="79" width="16" height="16" color="#d2413f" stroke-width="2.2"/>
+<text x="432" y="92" font-size="14" font-weight="700" fill="#b0302e" text-anchor="start">tool error</text>
+<path d="M512 87 H532" fill="none" stroke="#9aa3b2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-9aa3b2)"/>
+<rect x="538" y="76" width="36" height="22" rx="11" fill="#257de0"/>
+<text x="556.0" y="91.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">M1</text>
+<use href="#i-funnel" x="582" y="77" width="20" height="20" color="#257de0" stroke-width="2.0"/>
+<text x="607" y="93" font-size="17" font-weight="700" fill="#1a5fb4" text-anchor="start">Triage</text>
+<text x="667" y="93" font-size="14" font-weight="400" fill="#5b6270" text-anchor="start">by error code × tool kind</text>
+<path d="M404 112 V478" fill="none" stroke="#9aa3b2" stroke-width="1.8" stroke-linecap="round"/>
+<rect x="420" y="128" width="166" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="420" y="126" width="166" height="72" rx="10" fill="#fbf3e1" stroke="#c28a12" stroke-width="1.3"/>
+<use href="#i-clock" x="431" y="136.0" width="19" height="19" color="#c28a12" stroke-width="2.1"/>
+<text x="456" y="151.0" font-size="15.5" font-weight="700" fill="#8a5f06" text-anchor="start">Transient</text>
+<text x="432" y="172.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">429 · 503</text>
+<text x="432" y="190.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">timeout on a read</text>
+<path d="M404 162.0 H418" fill="none" stroke="#c28a12" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-c28a12)"/>
+<path d="M586 162.0 H602" fill="none" stroke="#c28a12" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-c28a12)"/>
+<rect x="604" y="128" width="250" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="604" y="126" width="250" height="72" rx="10" fill="#ffffff" stroke="#dde2ea" stroke-width="1.0"/>
+<use href="#i-retry" x="616" y="136" width="19" height="19" color="#c28a12" stroke-width="2.1"/>
+<text x="642" y="151" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Retry in code, up to 2×</text>
+<text x="618" y="172" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">no extra LLM call</text>
+<text x="618" y="190" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">then: typed error to the LLM</text>
+<rect x="420" y="212" width="166" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="420" y="210" width="166" height="72" rx="10" fill="#f5ecfa" stroke="#a04fc8" stroke-width="1.3"/>
+<use href="#i-edit" x="431" y="220.0" width="19" height="19" color="#a04fc8" stroke-width="2.1"/>
+<text x="456" y="235.0" font-size="15.5" font-weight="700" fill="#7a339f" text-anchor="start">Repairable</text>
+<text x="432" y="256.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">400 · 404 · 422</text>
+<text x="432" y="274.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">the call was rejected</text>
+<path d="M404 246.0 H418" fill="none" stroke="#a04fc8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-a04fc8)"/>
+<path d="M586 246.0 H602" fill="none" stroke="#a04fc8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-a04fc8)"/>
+<rect x="604" y="212" width="250" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="604" y="210" width="250" height="72" rx="10" fill="#ffffff" stroke="#dde2ea" stroke-width="1.0"/>
+<use href="#i-chat" x="616" y="220" width="19" height="19" color="#a04fc8" stroke-width="2.1"/>
+<text x="642" y="235" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Typed error to the LLM</text>
+<text x="618" y="256" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">≤ 2 repairs per tool</text>
+<text x="618" y="274" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">same rejected args are blocked</text>
+<rect x="420" y="296" width="166" height="136" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="420" y="294" width="166" height="136" rx="10" fill="#fcebea" stroke="#d2413f" stroke-width="1.3"/>
+<use href="#i-alert" x="431" y="336.0" width="19" height="19" color="#d2413f" stroke-width="2.1"/>
+<text x="456" y="351.0" font-size="15.5" font-weight="700" fill="#b0302e" text-anchor="start">Uncertain write</text>
+<text x="432" y="372.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">timeout · 500</text>
+<text x="432" y="390.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">on a write tool</text>
+<path d="M404 362.0 H418" fill="none" stroke="#d2413f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-d2413f)"/>
+<path d="M586 362.0 H602" fill="none" stroke="#d2413f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-d2413f)"/>
+<text x="503.0" y="416" font-size="13.5" font-weight="700" fill="#b0302e" text-anchor="middle" font-style="italic">did it land?</text>
+<rect x="604" y="296" width="250" height="136" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="604" y="294" width="250" height="136" rx="10" fill="url(#g-m2)" stroke="#119c7e" stroke-width="1.8"/>
+<rect x="616" y="305" width="36" height="22" rx="11" fill="#119c7e"/>
+<text x="634.0" y="320.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">M2</text>
+<text x="660" y="321" font-size="15" font-weight="700" fill="#0b7560" text-anchor="start">Verify before any retry</text>
+<rect x="616" y="334" width="226" height="24" rx="6" fill="#ffffff" stroke="#cfe9e1"/>
+<use href="#i-dbsearch" x="623" y="338" width="16" height="16" color="#119c7e" stroke-width="2.0"/>
+<text x="645" y="351" font-size="12.5" font-weight="400" fill="#1b1f24" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', monospace">query_operation_records()</text>
+<use href="#i-check" x="617" y="370" width="16" height="16" color="#119c7e" stroke-width="2.2"/>
+<text x="640" y="383" font-size="13.5" font-weight="400" fill="#1b1f24" text-anchor="start"><tspan font-weight="700">found:</tspan> reconcile, no resend</text>
+<use href="#i-retry" x="617" y="390" width="16" height="16" color="#257de0" stroke-width="2.2"/>
+<text x="640" y="403" font-size="13.5" font-weight="400" fill="#1b1f24" text-anchor="start"><tspan font-weight="700">missing:</tspan> retry the write once</text>
+<use href="#i-stop" x="617" y="410" width="16" height="16" color="#d2413f" stroke-width="2.2"/>
+<text x="640" y="423" font-size="13.5" font-weight="400" fill="#1b1f24" text-anchor="start"><tspan font-weight="700">half-written:</tspan> stop for review</text>
+<rect x="420" y="444" width="166" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="420" y="442" width="166" height="72" rx="10" fill="#eef0f4" stroke="#5a6478" stroke-width="1.3"/>
+<use href="#i-ban" x="431" y="452.0" width="19" height="19" color="#5a6478" stroke-width="2.1"/>
+<text x="456" y="467.0" font-size="15.5" font-weight="700" fill="#3f4757" text-anchor="start">Permanent</text>
+<text x="432" y="488.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">403 · 501</text>
+<text x="432" y="506.0" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">no retry can help</text>
+<path d="M404 478.0 H418" fill="none" stroke="#5a6478" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-5a6478)"/>
+<path d="M586 478.0 H602" fill="none" stroke="#5a6478" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-5a6478)"/>
+<rect x="604" y="444" width="250" height="72" rx="10" fill="#101828" opacity="0.06"/>
+<rect x="604" y="442" width="250" height="72" rx="10" fill="#eef0f4" stroke="#5a6478" stroke-width="1.6"/>
+<rect x="616" y="452" width="36" height="22" rx="11" fill="#5a6478"/>
+<text x="634.0" y="467.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">M3</text>
+<text x="660" y="468" font-size="15" font-weight="700" fill="#3f4757" text-anchor="start">Fail fast</text>
+<use href="#i-stop" x="823" y="451" width="20" height="20" color="#5a6478" stroke-width="2.0"/>
+<text x="618" y="488" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">stop and tell the user why</text>
+<text x="618" y="506" font-size="13.5" font-weight="400" fill="#5b6270" text-anchor="start">also when the budget can't finish</text>
+</svg>

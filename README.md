@@ -189,7 +189,7 @@ src/harness/   benchmark builder, state-diff judge, runner (grid, resume, concur
 src/replay/    per-run JSONL traces and an offline replayer
 src/api/, web/ FastAPI backend and React frontend
 configs/       default budgets and the experiment grids exp1-exp7
-scripts/       demo, run_experiment, run_all_experiments, generate_paper_assets, render_figure.sh
+scripts/       demo, run_experiment, run_all_experiments, generate_paper_assets, make_overview_figure, render_figure.sh
 results/       all runs, traces, paper figures and tables
 assets/        the overview figure (SVG source, PNG, PDF)
 ```

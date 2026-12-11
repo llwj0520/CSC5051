@@ -10,3 +10,4 @@ results/*_mock/
 results/playground/
 results/chat/
 *.egg-info/
+poster/authors.json

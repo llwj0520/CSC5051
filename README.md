@@ -3,9 +3,10 @@
 **A minimal, framework-free fault-tolerant agent, a 60-task benchmark with controlled tool faults, and a harness that
 measures recovery, cost and side effects.**
 
-CSC6203 (Large Language Models, CUHK-SZ) course project, topic A4, adapted from Stanford CS329Z.
-[Results write-up (Chinese)](EXPERIMENTS.md) · [Failure taxonomy](results/Failure_Taxonomy.md) ·
-[Figures and tables](results/paper_assets/tables.md) · [中文说明](README_zh.md)
+CSC5051 final project (CUHK-Shenzhen) by LI Liuwenjie and XU Chenglin.
+[Report (PDF)](report/main.pdf) · [Poster (PDF)](poster/TVR_poster.pdf) · [Results write-up (Chinese)](EXPERIMENTS.md) ·
+[Failure taxonomy](results/Failure_Taxonomy.md) · [Figures and tables](results/paper_assets/tables.md) ·
+[中文说明](README_zh.md)
 
 <p align="center">
   <img src="assets/tvr_overview.png" alt="TVR overview: (a) a write timeout hides whether the write happened; (b) TVR triages the error, verifies before re-writing, and fails fast; (c) main result" width="100%">
@@ -73,9 +74,11 @@ needs no network:
   verify (TVR)   query_operation_records  -> ok
     [TVR] reconcile: the record exists, so do not submit again
 
-policy  judge  rows written  duplicates  LLM calls  tool calls
-B1      FAIL   2             1           3          3
-TVR     PASS   1             0           3          3
+policy  judge  rows written  duplicates  LLM calls  tool calls  tokens
+B1      FAIL   2             1           3          3           1086
+TVR     PASS   1             0           3          3           1130
+
+(offline mock: the LLM replays the task's reference plan, so token counts are estimates)
 ```
 
 ### 2. Use a real model
@@ -178,9 +181,18 @@ cd web && npm install && npm run build && cd ..
 uvicorn src.api.server:app --port 8000      # open http://localhost:8000
 ```
 
+## Report and poster
+
+- [report/main.pdf](report/main.pdf) is the course report (NeurIPS 2024 style: 9 pages of main text, then the
+  appendix). To rebuild it, run `python report/make_figures.py` and then `cd report && latexmk -pdf main.tex`.
+- [poster/TVR_poster.pdf](poster/TVR_poster.pdf) is the A2 poster. `poster/build_poster.py` fills the course template
+  with the numbers in `results/paper_assets/numbers.json` (it needs `pip install python-pptx lxml Pillow`). Author
+  names, student IDs and emails are read from an optional, untracked `poster/authors.json`.
+
 ## Repository layout
 
 ```text
+benchmarks/    EntRecover-Bench-60 tasks, SQLite schema and seed data
 src/core/      agent loop, LLM client (OpenAI-compatible, cache, spend cap), budgets, mock LLM
 src/tools/     SQLite sandbox, tool registry, the single executor, 7 enterprise tools
 src/faults/    9 fault types, deterministic injector, fault profiles
@@ -189,26 +201,41 @@ src/harness/   benchmark builder, state-diff judge, runner (grid, resume, concur
 src/replay/    per-run JSONL traces and an offline replayer
 src/api/, web/ FastAPI backend and React frontend
 configs/       default budgets and the experiment grids exp1-exp7
-scripts/       demo, run_experiment, run_all_experiments, generate_paper_assets, make_overview_figure, render_figure.sh
-results/       all runs, traces, paper figures and tables
-assets/        the overview figure (SVG source, PNG, PDF)
+scripts/       demo, run_experiment, run_all_experiments, summarize_results, generate_paper_assets,
+               make_overview_figure, render_figure.sh
+tests/         45 offline tests
+results/       the 8 experiments behind the report (runs and traces), paper figures and tables;
+               archive/ keeps superseded runs (TVR-v1, early English tasks, thinking-mode runs)
+report/        LaTeX source and PDF of the course report
+poster/        poster generator, figures and the A2 poster (PPTX, PDF)
+assets/        the overview and method figures (SVG source, PNG, PDF)
 ```
 
 ## Limitations
 
 - **One model, synthetic environment.** All results use one model (DeepSeek `deepseek-flash`) on a synthetic SQLite
   office environment.
+- **A benchmark and fault mix we built ourselves.** The 60 tasks are generated from a few templates (all 12 tier-1
+  tasks, for example, ask for a reimbursement cap), and their ground truth comes from running a reference plan on a
+  fault-free sandbox. The fault types and the rates in the mixed profile were set by us, not measured on a real
+  system. The 25% chance of a timeout after each write is deliberately high, which magnifies both the value of
+  verification and B1's duplicate rate. exp3 reports each fault type on its own, so the results can be re-weighted for
+  another fault mix.
+- **Clean error codes.** Every injected fault carries a standard error code, and triage relies on it. Real tools can be
+  vaguer (a generic 500, or an error inside a 200 response). Unknown codes fall back to typed feedback to the LLM, as
+  in B2, and a failure that raises no error at all goes unnoticed.
 - **Half-executed writes.** These are detected and stopped, but not repaired. No policy recovers them, because there is
   no compensation tool.
 - **TVR was revised once.** It was revised after exp4: exhausted transient retries now go to the LLM instead of
-  stopping. The v1 results are kept in `results/archive_tvr_v1/`, and both versions are reported.
+  stopping. The v1 results are kept in `results/archive/tvr_v1/`, and both versions are reported.
 - **B1's duplicate rate is a lower bound.** The tools de-duplicate writes that carry a model-supplied `request_id`.
 - **DeepSeek often checks records on its own.** After a typed timeout error, DeepSeek usually queries the records
   itself, so B2 and B3 also avoid duplicates. TVR's advantage there is cost (one LLM round less) and determinism,
   not safety.
 
-Design decisions are logged in [DECISIONS.md](DECISIONS.md); the original design spec is
-[PROJECT_PLAN(1).md](PROJECT_PLAN(1).md) (Chinese).
+Design decisions are logged in [DECISIONS.md](DECISIONS.md). [PROJECT_PLAN.md](PROJECT_PLAN.md) is the original
+design spec (Chinese), kept as written; where it differs from the final project (course code, model), DECISIONS.md
+and this README apply.
 
 ## License
 

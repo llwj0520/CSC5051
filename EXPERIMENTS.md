@@ -96,11 +96,11 @@ exp4 用 p 统一替换瞬时故障、写后超时和半执行的概率（半执
 
 **结果目录**
 - 有效结果：`results/{exp1_clean, exp2_main, exp3_fault_matrix, exp4_intensity, exp5_ablation, exp5b_ablation_write, exp6_side_effects, exp7_budget}`，一共 6,120 次运行，API 报错 0 次。
-- 以下目录为存档或无效结果，不能写进报告：
+- `results/archive/` 下是存档或无效结果，不能写进报告（D26）：
   - `*__bailian_en`：早期英文题、百炼平台；
   - `*__deepseek_thinking*`：思考模式开启，exp2 有 260 次 API 报错（D21）；
-  - `*_mock`：离线管线验证；
-  - `archive_tvr_v1/`：TVR 修订前的结果，见第 4 节。
+  - `tvr_v1/`：TVR 修订前的结果，见第 4 节。
+- 本地运行 `--mock` 会生成 `results/<exp>_mock/`（离线管线验证，不提交到仓库），同样不能写进报告。
 
 ## 2. 研究问题与结论
 
@@ -251,7 +251,7 @@ exp5 中完整 TVR 的 120 次运行，结果与 exp2 中种子 42 和 1024 的�
 - 受影响的变体（TVR、TVR-noVerify、TVR+Idem）在全部 8 个实验中重跑。
 - exp4 的 TVR 从 50.3% 升到 61.7%：救回 37 次，新丢 3 次。
 - 其他 7 个实验，**每一次运行的结果都和修订前完全相同**。
-- v1 的全部记录保存在 `results/archive_tvr_v1/`。
+- v1 的全部记录保存在 `results/archive/tvr_v1/`。
 
 **报告里必须写明**：这次修订是在看到 exp4 结果之后才做的。所以 exp4 对 v2 来说不是独立的检验，需要同时报告 v1 和 v2 的结果。其他实验的结论不受影响。
 

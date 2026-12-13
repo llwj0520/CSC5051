@@ -1,10 +1,12 @@
-# SafeOps-Agent — Triage-and-Verify Recovery (TVR)
+# TVR：工具调用智能体的分诊–核实恢复（Triage-and-Verify Recovery）
 
 CSC5051：不用任何智能体框架，只用 chat-completion API + 手写代码，
 构建带恢复机制的最小企业办公智能体，并在受控工具故障（超时、限流、非法参数、403、写后超时…）下
-比较 `B0 无恢复 / B1 简单重试 / B2 带类型错误反馈 / B3 有界修复 / TVR 分诊+查账`。设计规范见 `PROJECT_PLAN(1).md`，实现期决策见 `DECISIONS.md`。
+比较 `B0 无恢复 / B1 简单重试 / B2 带类型错误反馈 / B3 有界修复 / TVR 分诊+查账`。项目代号 SafeOps-Agent。
 
-English version: [README.md](README.md)
+作者：LI Liuwenjie、XU Chenglin（香港中文大学（深圳））
+
+[报告（PDF）](report/main.pdf) · [海报（PDF）](poster/TVR_poster.pdf) · [实验结果与解读](EXPERIMENTS.md) · [实现期决策](DECISIONS.md) · [原始设计规划](PROJECT_PLAN.md) · English version: [README.md](README.md)
 
 ![TVR 方法概览](assets/tvr_overview.png)
 
@@ -34,7 +36,7 @@ cp .env.example .env    # 填 LM_BASE_URL / LM_API_KEY / LM_MODEL（当前用 De
 .venv/bin/python -m src.replay.replayer results/exp2_main/traces/<run_id>.jsonl --db
 ```
 
-## 前端（Phase 6）
+## 前端
 
 ```bash
 .venv/bin/pip install fastapi uvicorn                 # 后端依赖（pyproject 的 web extra）
@@ -67,11 +69,11 @@ cd web && npm install && npm run build && cd ..       # 构建前端到 web/dist
 | 指标 | B0 | B1 | B2 | B3 | TVR |
 |---|---|---|---|---|---|
 | 成功率 | 36.7% | 81.1% | 85.6% | 85.6% | **90.0%** |
-| 每次成功的 token | — | 11.2k | 14.9k | 14.5k | **9.8k** |
+| 每次成功的 token | 13.4k | 11.2k | 14.9k | 14.5k | **9.8k** |
 | 重复写入率（写入题） | 0 | 16.7% | 0 | 0 | **0** |
 | 预算耗尽率 | 0 | 6.1% | 10.0% | 8.3% | **1.1%** |
 
-B0 一遇到报错就停，所以既不会重复写入，也不会耗尽预算。旧的英文题 + 百炼 `deepseek-v4.1-flash-1017` 结果保留在 `results/*__bailian_en/`，不与上表混用。
+B0 一遇到报错就停，所以既不会重复写入，也不会耗尽预算。旧的英文题 + 百炼 `deepseek-v4.1-flash-1017` 结果保留在 `results/archive/*__bailian_en/`，不与上表混用。
 
 ## 目录
 
@@ -88,8 +90,11 @@ src/api/      server（FastAPI：实验/轨迹只读接口 + 实时演练 SSE + 
 src/chat/     session（工作台会话：持久沙箱 + 多轮历史 + 每轮独立预算/故障 + 基准题自动判分）
 web/          React + TypeScript 前端（对话 / 实验；trace/ 为分层轨迹组件，ui/ 为基础组件，styles/ 为设计变量）
 scripts/      demo（单题演示）· run_experiment · run_all_experiments · summarize_results · generate_paper_assets · make_overview_figure · render_figure.sh
-assets/       方法概览图（SVG 源文件 + PNG + PDF）
-tests/        45 个离线测试（含 Phase 4 验收：写后超时下 B1 写 2 条、TVR 查账后只写 1 条；预算绝不超支）
+tests/        45 个离线测试（含验收测试：写后超时下 B1 写 2 条、TVR 查账后只写 1 条；预算绝不超支）
+results/      报告用到的 8 个实验（runs.jsonl + 每次运行的轨迹）和论文图表；archive/ 为存档和无效结果
+report/       课程报告的 LaTeX 源文件和 PDF
+poster/       海报生成脚本、图和 A2 海报（PPTX、PDF）
+assets/       方法概览图和方法流程图（SVG 源文件 + PNG + PDF）
 ```
 
 ## 一次工具调用的路径
@@ -104,12 +109,29 @@ model tool_call ─▶ policy.handle_call ─▶ executor.execute
               ◀─ 观测（成功 / 原始报错 / 类型化报错 / 对账回执 / 止损）
 ```
 
-## 待办（框架之外）
+## 报告与海报
 
-- `PARTIAL_EXECUTION` 的恢复语义（补偿或续做工具），见 DECISIONS D8；报告中作为局限性说明
-- 英文报告（`report/`，课程 Overleaf 模板）和海报（`poster/`，课程海报模板）
-- 方法概览图：改 `scripts/make_overview_figure.py` 后依次运行它和 `scripts/render_figure.sh`，重新生成 SVG、PNG 和 PDF
+- 报告：[report/main.pdf](report/main.pdf)（NeurIPS 2024 模板，正文 9 页，后接附录）。重新编译：先运行
+  `.venv/bin/python report/make_figures.py`，再运行 `cd report && latexmk -pdf main.tex`。
+- 海报：[poster/TVR_poster.pdf](poster/TVR_poster.pdf)（A2）。`poster/build_poster.py` 用
+  `results/paper_assets/numbers.json` 里的数字填课程海报模板（需要 `pip install python-pptx lxml Pillow`）；
+  作者、学号和邮箱从不提交到仓库的 `poster/authors.json` 读取。
+- 方法图：改 `scripts/make_overview_figure.py` 后，依次运行它和 `scripts/render_figure.sh`，重新生成 SVG、PNG 和 PDF。
+- 图表一键重算：`.venv/bin/pip install -e ".[analysis]" && .venv/bin/python scripts/generate_paper_assets.py`
+  （输出到 `results/paper_assets/` 和 `results/Failure_Taxonomy.md`）。
 
-已完成：exp1–exp7 及 exp5b 的真实实验（6,120 次运行），结果与解读见 [EXPERIMENTS.md](EXPERIMENTS.md)。
-图表一键重算：`.venv/bin/pip install -e ".[analysis]" && .venv/bin/python scripts/generate_paper_assets.py`
-（输出到 `results/paper_assets/` 和 `results/Failure_Taxonomy.md`）。
+## 局限
+
+- **只用了一个模型，环境是模拟的。** 全部结果来自 DeepSeek `deepseek-flash`，环境是模拟的 SQLite 企业库。
+- **测试集和故障配置是我们自己构造的。** 60 道题由少数几种题型模板生成（例如第 1 层的 12 道都是问报销上限），
+  标准答案由无故障时执行参考步骤得到。故障的种类和综合配置里的概率是我们设定的，不是实测；
+  每次写入后有 25% 的概率超时，这是有意设高的，会放大查账的作用和 B1 的重复写入率。
+  exp3 单独报告了每种故障的结果，可以按别的故障比例重新加权。
+- **依赖规范的错误码。** 注入的故障都带标准错误码，分诊靠它判断。真实工具的报错可能不规整（比如笼统地返回 500，
+  或者返回 200 却把错误写在正文里）；不认识的错误码会退回到把类型化报错交给模型（即 B2 的做法），
+  完全不报错的静默失败则发现不了。
+- **半执行只能止损，不能修复。** 没有补偿工具，所以写了一半的记录只能发现并停下（DECISIONS D8）。
+- **TVR 修订过一次。** 看过 exp4 之后做了修订（D24）；v1 的结果保存在 `results/archive/tvr_v1/`，两版都有报告。
+- **B1 的重复写入率是下限。** 工具会对模型自带 `request_id` 的写请求去重。
+- **DeepSeek 常常会自己查记录。** 拿到类型化的超时报错后，模型多数会自己去查，所以 B2、B3 也没有重复写入；
+  TVR 在这里的优势是少一轮 LLM 调用、行为确定，而不是更安全。

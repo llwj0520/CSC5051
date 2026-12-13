@@ -278,7 +278,7 @@ def exp3(data, T: Tables, N: dict, out: Path) -> None:
 
 def exp4(data, T: Tables, N: dict, out: Path) -> None:
     rows = data["exp4_intensity"]
-    v1 = load_records(RESULTS / "archive_tvr_v1" / "exp4_intensity" / "runs.jsonl")
+    v1 = load_records(RESULTS / "archive" / "tvr_v1" / "exp4_intensity" / "runs.jsonl")
     v1 = [r for r in v1 if r["policy"] == "TVR"]
     settings = [(0.15, 1), (0.3, 1), (0.5, 1), (0.3, 2), (0.3, 3)]
     get = lambda rs, p, s: m([r for r in rs if r["policy"] == p and intensity(r["fault_profile"]) == s])  # noqa
@@ -466,7 +466,7 @@ def paired_table(data, T: Tables, N: dict) -> None:
 def tvr_versions(data, T: Tables, N: dict) -> None:
     out = []
     for exp in EXPERIMENTS:
-        old = {r["run_id"]: r for r in load_records(RESULTS / "archive_tvr_v1" / exp / "runs.jsonl")}
+        old = {r["run_id"]: r for r in load_records(RESULTS / "archive" / "tvr_v1" / exp / "runs.jsonl")}
         for p in ["TVR", "TVR-noVerify", "TVR+Idem"]:
             new = [r for r in data[exp] if r["policy"] == p]
             if not new:

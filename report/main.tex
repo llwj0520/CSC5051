@@ -4,7 +4,7 @@
 % replaced below so the report does not claim to be a NeurIPS submission.
 \usepackage[preprint]{neurips_2024}
 \makeatletter
-\renewcommand{\@noticestring}{Final project report, Large Language Models course, CUHK-Shenzhen, December 2026.}
+\renewcommand{\@noticestring}{CSC5051 final project report, CUHK-Shenzhen, December 2026.}
 \makeatother
 
 \usepackage[utf8]{inputenc} % allow utf-8 input
@@ -292,8 +292,9 @@ resource bookings, notification outbox) and seven tools: four read-only (\tool{s
 \tool{get\_employee\_and\_budget}, \tool{check\_resource\_availability}, \tool{query\_operation\_records}) and three
 mutating (\tool{submit\_reimbursement}, \tool{book\_corporate\_resource}, \tool{send\_workplace\_notification}). By
 design, reimbursements are not unique on the invoice number, as in a legacy API, so a repeated call really does
-create a second claim and a second deduction. All names and records are synthetic; the tasks and their expected
-state changes were written by us and checked against a reference plan for every task.
+create a second claim and a second deduction. All names and records are synthetic. A script generates the tasks from
+a small set of templates (all twelve T1 tasks, for example, ask for a reimbursement cap), and each task's expected
+state change is derived by running its reference plan on a fault-free sandbox.
 
 \textbf{Fault injection.} The injector supports nine fault types: 429, 503, pre-execution timeout, malformed
 response, 400 (a strict gateway that requires an extra compliance flag on writes), 422, 403, post-execution timeout
@@ -571,7 +572,9 @@ and stops early on errors that cannot be fixed. Over 6,120 runs on EntRecover-Be
 highest or within 1.7 points of the highest in every setting we tested (apart from one extra failed run on invalid
 arguments in exp3), it never duplicated a write, and it had the lowest cost per solved task under faults. \textbf{Limitations.} We used one model
 (\texttt{deepseek-flash}), mostly one seed per configuration, and a small synthetic sandbox with deterministic faults;
-differences under about 5 points are within noise. TVR was revised once, after exp4. B1's duplicate rate is a lower
+differences under about 5 points are within noise. We built the benchmark and set the fault rates ourselves: the
+tasks come from a few templates, the 25\% post-write timeout rate is deliberately high, and triage assumes clean error
+codes, which real tools may not return. TVR was revised once, after exp4. B1's duplicate rate is a lower
 bound, since 4--6\% of its writes carried a model-chosen \texttt{request\_id} that the server de-duplicated.
 Half-written records cannot be repaired without a compensation tool. Next we will test more models (including weaker
 ones, which may not verify by themselves), add Saga-style compensation for partial writes, and evaluate on real APIs
@@ -605,8 +608,8 @@ high-value actions. Our experiments used about 19M tokens of API calls; caching 
 % ======= Acknowledgment =======
 \newpage
 \section*{Acknowledgment}
-We thank the instructors and teaching assistants of the Large Language Models course at CUHK-Shenzhen for the project
-templates and feedback. The experiments used the DeepSeek API.
+We thank the instructors and teaching assistants of CSC5051 at CUHK-Shenzhen for the project templates and
+feedback. The experiments used the DeepSeek API.
 
 % ======= Contribution =======
 \section*{Contribution}

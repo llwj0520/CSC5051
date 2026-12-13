@@ -1,4 +1,5 @@
-"""Fill the CSC6203 poster template (Google Slides export) with the TVR poster.
+"""Fill the course poster template (Google Slides export; its header reads "CSC6203 Large Language Models") with the
+TVR poster.
 
     pip install python-pptx lxml Pillow
     python poster/build_poster.py                       # -> poster/TVR_poster.pptx
@@ -7,7 +8,8 @@
 Keeps the template's header, logo, title/author block, rules, section-header style, orange frames and footer; only
 the content (text, method figure, native charts, tables, QR code) is replaced and the blocks are re-placed. All
 numbers come from results/paper_assets/numbers.json (exp2 main, exp5 ablation, exp6 side effects).
-Edit the authors / student IDs / email in shape 95 of the output (or in Google Slides after importing it).
+Author names, student IDs and emails are filled into shape 95 from poster/authors.json (untracked) when it exists:
+{"names": [...], "ids": [...], "emails": [...]}.
 """
 from __future__ import annotations
 
